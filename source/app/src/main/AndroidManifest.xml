@@ -49,7 +49,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Veil">
+        android:theme="@style/Theme.Aperture">
         <!-- Lets the PC profile Aperture over ADB (shell only; no effect on behaviour). -->
         <profileable android:shell="true" />
 
@@ -88,9 +88,9 @@
         </service>
 
         <!-- Aperture Ambient as the system screensaver. Selected over ADB:
-             settings put secure screensaver_components dev.aperture.launcher/dev.veil.launcher.VeilDream -->
+             settings put secure screensaver_components dev.aperture.launcher/dev.aperture.launcher.ApertureDream -->
         <service
-            android:name=".VeilDream"
+            android:name=".ApertureDream"
             android:exported="true"
             android:label="Aperture Ambient"
             android:permission="android.permission.BIND_DREAM_SERVICE">
@@ -104,7 +104,7 @@
         <receiver android:name=".DnsResumeReceiver" android:exported="false" />
 
         <!-- Only used so Aperture may read "now playing" media sessions. It ignores notification contents.
-             Enabled over ADB: cmd notification allow_listener dev.aperture.launcher/dev.veil.launcher.MediaListener -->
+             Enabled over ADB: cmd notification allow_listener dev.aperture.launcher/dev.aperture.launcher.MediaListener -->
         <service
             android:name=".MediaListener"
             android:exported="true"

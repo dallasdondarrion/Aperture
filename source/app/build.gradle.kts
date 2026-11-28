@@ -8,9 +8,9 @@ plugins {
 val keys = Properties().apply {
     val f = rootProject.file("keys.properties")
     // Read as UTF-8 so values like non-English city names (é, ø, ü) survive.
-    if (!providers.gradleProperty("veilShareable").isPresent && f.exists()) f.reader(Charsets.UTF_8).use { load(it) }
+    if (!providers.gradleProperty("apertureShareable").isPresent && !providers.gradleProperty("veilShareable").isPresent && f.exists()) f.reader(Charsets.UTF_8).use { load(it) }
 }
-// Veil's shared Trakt app: the default when keys.properties has no Trakt client ID.
+// Aperture's shared Trakt app: the default when keys.properties has no Trakt client ID.
 val sharedTrakt = Properties().apply {
     val f = rootProject.file("trakt.properties")
     if (f.exists()) f.reader(Charsets.UTF_8).use { load(it) }
@@ -19,7 +19,7 @@ val ownTrakt = keys.getProperty("TRAKT_CLIENT_ID", "").isNotBlank()
 if (!ownTrakt) listOf("TRAKT_CLIENT_ID", "TRAKT_REDIRECT_URI").forEach { k ->
     sharedTrakt.getProperty(k)?.let { keys.setProperty(k, it) }
 }
-// Veil's shared Simkl, MDBList and WeTrakr apps (public device-code apps: a client ID only, no secret), used
+// Aperture's shared Simkl, MDBList and WeTrakr apps (public device-code apps: a client ID only, no secret), used
 // unless keys.properties has its own.
 listOf(
     "simkl.properties" to "SIMKL_CLIENT_ID", "mdblist.properties" to "MDBLIST_CLIENT_ID",
@@ -36,15 +36,15 @@ fun key(name: String) = "\"" + keys.getProperty(name, "").trim()
     .map { c -> if (c.code > 127) "\\u%04x".format(c.code) else c.toString() }.joinToString("") + "\""
 
 android {
-    namespace = "dev.veil.launcher"
+    namespace = "dev.aperture.launcher"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "dev.aperture.launcher" // namespace stays dev.veil.launcher so the code needs no package move
+        applicationId = "dev.aperture.launcher"
         minSdk = 28 // Android 9+. Newer-only features are guarded with version checks.
         targetSdk = 34
-        versionCode = 3
-        versionName = "2.1"
+        versionCode = 4
+        versionName = "2.2"
         buildConfigField("String", "TRAKT_CLIENT_ID", key("TRAKT_CLIENT_ID"))
         buildConfigField("String", "TRAKT_CLIENT_SECRET", key("TRAKT_CLIENT_SECRET"))
         buildConfigField("String", "TRAKT_REDIRECT_URI", key("TRAKT_REDIRECT_URI"))

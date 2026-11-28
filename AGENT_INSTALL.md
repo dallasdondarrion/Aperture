@@ -1,8 +1,8 @@
-# Installing Veil: instructions for the AI agent
+# Installing Aperture: instructions for the AI agent
 
-You are helping a person install **Veil**, a custom Android TV home screen, from the source in `source/`.
+You are helping a person install **Aperture**, a custom Android TV home screen, from the source in `source/`.
 Read this whole file before you start. `README.md` is the person's overview. Point them to it for what
-Veil does and why it needs each permission.
+Aperture does and why it needs each permission.
 
 Work in **phases** and finish each one before starting the next. Explain what you're about to do in plain
 language. **Ask before every change on the TV.**
@@ -13,14 +13,14 @@ language. **Ask before every change on the TV.**
 
 1. **Never remove, disable or "debloat" system packages**, including the TV's own launcher. Removing Android
    core/mainline modules (adservices, sdksandbox, ondevicepersonalization, healthconnect...) boot-looped a TV
-   during Veil's development and forced a factory reset. Veil sits *beside* the stock launcher. It never
+   during Aperture's development and forced a factory reset. Aperture sits *beside* the stock launcher. It never
    replaces it.
 2. **Every change on the TV must be reversible.** Back up first (phase 2) and keep the undo script up to date.
 3. **Ask before every TV change** (installing, granting, settings). Say what it does and how it's undone.
 4. **Don't press buttons on the TV** (`adb shell input keyevent ...`) while the person is using it. Ask them to
    use the remote, or ask permission to take control for a measured test.
-5. **Never `am force-stop dev.veil.launcher`.** Android then switches off its Home-button accessibility
-   service. To restart Veil, press Home on the remote, or reinstall.
+5. **Never `am force-stop dev.aperture.launcher`.** Android then switches off its Home-button accessibility
+   service. To restart Aperture, press Home on the remote, or reinstall.
 6. **The keys belong to the person.** Ask them for *their own* keys. Never invent, reuse or look up anyone
    else's. Never print keys back in full, commit them, or put them anywhere except `source/keys.properties`.
 7. After writing settings or uninstalling anything, **wait ~30 s before any reboot** (Android saves
@@ -49,7 +49,7 @@ adb shell dumpsys SurfaceFlinger | grep -i "GLES"   # GPU + OpenGL ES version (v
 adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
 adb shell pm list packages | grep -i -E "nuvio|stremio|spotify"
 ```
-Stop and tell the person if the TV runs older than Android 9. If OpenGL ES is below 3.0, Veil still
+Stop and tell the person if the TV runs older than Android 9. If OpenGL ES is below 3.0, Aperture still
 works; the visualizer is simply unavailable, and music mode uses the album-art screen.
 
 **Computer.** It needs:
@@ -63,7 +63,7 @@ works; the visualizer is simply unavailable, and music mode uses the album-art s
 
 ## 2. Back up the TV's current settings (before *any* change)
 
-Save the output to `veil-backup.txt` next to this file:
+Save the output to `aperture-backup.txt` next to this file:
 ```sh
 adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
 adb shell cmd role get-role-holders --user 0 android.app.role.HOME      # Android 10+
@@ -74,22 +74,22 @@ adb shell settings get secure accessibility_enabled
 adb shell settings get secure enabled_notification_listeners
 adb shell settings get global private_dns_mode
 adb shell settings get global private_dns_specifier
-adb shell pm list packages -s > veil-system-packages.txt                # reference only; never act on it
+adb shell pm list packages -s > aperture-system-packages.txt                # reference only; never act on it
 ```
-Then **write an undo script** for this TV, for the person's OS (`undo-veil.sh` or `undo-veil.ps1`), from
+Then **write an undo script** for this TV, for the person's OS (`undo-aperture.sh` or `undo-aperture.ps1`), from
 those values. It should:
 - **Home:** give the home role back to the original launcher. On Android 10+:
   `cmd role add-role-holder --user 0 android.app.role.HOME <original package>`. On Android 9:
   `cmd package set-home-activity --user 0 <original component>`.
 - **Screensaver:** restore `screensaver_components` to the saved value.
-- **Accessibility:** remove *only* `dev.veil.launcher/dev.veil.launcher.HomeButtonService` from
+- **Accessibility:** remove *only* `dev.aperture.launcher/dev.aperture.launcher.HomeButtonService` from
   `enabled_accessibility_services`, keeping any other services there. Set `accessibility_enabled` to 0 only if
   nothing else is left.
-- **Notifications:** `cmd notification disallow_listener dev.veil.launcher/dev.veil.launcher.MediaListener`
+- **Notifications:** `cmd notification disallow_listener dev.aperture.launcher/dev.aperture.launcher.MediaListener`
 - **DNS:** restore `private_dns_mode` and `private_dns_specifier` to the saved values. If a value was `null`,
   use `settings delete global <name>`.
 - **Finish:** wait 30 s, then print the home role holder so the person can see it worked.
-- Mention at the end: `adb uninstall dev.veil.launcher` removes Veil completely.
+- Mention at the end: `adb uninstall dev.aperture.launcher` removes Aperture completely.
 
 Show the person the script before you go on.
 
@@ -103,22 +103,22 @@ Walk them through getting each key:
 - **TMDB_KEY** (required, for artwork): themoviedb.org account → Settings → API → request a key
   (Developer, personal use). Use the **v3 "API Key"**, not the long read-access token.
 - **Trakt, Simkl, MDBList or WeTrakr** (for *Continue watching*): **nothing to set up.** Leave the `TRAKT_*`,
-  `SIMKL_CLIENT_ID`, `MDBLIST_CLIENT_ID` and `WETRAKR_CLIENT_ID` lines empty and the build uses Veil's shared apps
+  `SIMKL_CLIENT_ID`, `MDBLIST_CLIENT_ID` and `WETRAKR_CLIENT_ID` lines empty and the build uses Aperture's shared apps
   (`source/trakt.properties`, `simkl.properties`, `mdblist.properties`, `wetrakr.properties`; public on purpose, TV sign-in apps
   have no secret). Ask which tracker they use. They sign in later **on the TV**: "Connect a tracker" on Home
   lets them pick Trakt, Simkl, MDBList or WeTrakr and shows a QR code and a short code for their phone. Their account
   never goes into the source. One tracker is connected at a time.
-  Continue watching opens items in **Nuvio** or **Stremio** (picked once in the Veil menu, *Play shows
+  Continue watching opens items in **Nuvio** or **Stremio** (picked once in the Aperture menu, *Play shows
   with*). The player must sync its progress to the same tracker account (Nuvio syncs to Trakt; check the
   player's settings for Simkl, MDBList or WeTrakr).
   - Only if they want **their own Trakt app**: trakt.tv → Settings → Your API Apps → New application, any
     name, redirect URI `urn:ietf:wg:oauth:2.0:oob`. They can enter its Client ID on the TV (Connect Trakt →
-    *Use your own Trakt app*). Veil saves it on the TV and also writes it to
-    `/sdcard/Android/data/dev.veil.launcher/files/trakt.properties`. When you rebuild, copy it into
-    `keys.properties` so it's built in too: `adb shell cat /sdcard/Android/data/dev.veil.launcher/files/trakt.properties`.
+    *Use your own Trakt app*). Aperture saves it on the TV and also writes it to
+    `/sdcard/Android/data/dev.aperture.launcher/files/trakt.properties`. When you rebuild, copy it into
+    `keys.properties` so it's built in too: `adb shell cat /sdcard/Android/data/dev.aperture.launcher/files/trakt.properties`.
     Leave `TRAKT_CLIENT_SECRET` empty: new Trakt apps are PKCE-only.
 - **NextDNS** (optional): **ask the person whether they want to use NextDNS** for the ad-blocking switch.
-  Explain the choice first: with NextDNS (free account at nextdns.io, their own block lists) Veil also shows
+  Explain the choice first: with NextDNS (free account at nextdns.io, their own block lists) Aperture also shows
   how many trackers were blocked today and this week. Without it, the switch uses AdGuard DNS (no account,
   no counter). Both block system-wide only when they turn the switch on.
   - If **yes**: fill in `NEXTDNS_PROFILE` (the ID on the my.nextdns.io setup page, e.g. `abc123`) and
@@ -127,12 +127,7 @@ Walk them through getting each key:
     week" always equals "today". The change only keeps data from then on, so the weekly count fills in over
     the following days.
   - If **no**: leave both empty.
-- **WEATHER_CITY** (optional): a city name. It can also be set later on the TV in the Veil menu.
-- **UPDATE_CHECK**: **ask the person** whether Veil may check for updates. If yes (the default), once a
-  day Veil asks GitHub's public API for the date of its latest code change and, if it's newer than their
-  build, shows a small dot on the "veil" button and an "Update available" row in the Veil menu (never a
-  popup). Nothing about them is sent; GitHub only sees an IP address. If no, set `UPDATE_CHECK=false`. It
-  can be switched later in the Veil menu.
+- **WEATHER_CITY** (optional): a city name. It can also be set later on the TV in the Aperture menu.
 
 Changing keys means rebuilding (they're compiled into the app). Never commit or share `keys.properties`;
 it's already listed in `source/.gitignore`.
@@ -153,33 +148,33 @@ computer needs an uninstall first, which also signs them out of their tracker.
 Ask, then run:
 ```sh
 adb install -r app/build/outputs/apk/release/app-release.apk
-adb shell pm grant dev.veil.launcher android.permission.WRITE_SECURE_SETTINGS
-adb shell pm grant dev.veil.launcher android.permission.RECORD_AUDIO
-adb shell cmd notification allow_listener dev.veil.launcher/dev.veil.launcher.MediaListener
+adb shell pm grant dev.aperture.launcher android.permission.WRITE_SECURE_SETTINGS
+adb shell pm grant dev.aperture.launcher android.permission.RECORD_AUDIO
+adb shell cmd notification allow_listener dev.aperture.launcher/dev.aperture.launcher.MediaListener
 ```
 Home-button helper: **append** to the existing list, ':'-separated, without replacing it:
 ```sh
 adb shell settings get secure enabled_accessibility_services     # e.g. "null" or "a/b:c/d"
-adb shell settings put secure enabled_accessibility_services "<existing>:dev.veil.launcher/dev.veil.launcher.HomeButtonService"
+adb shell settings put secure enabled_accessibility_services "<existing>:dev.aperture.launcher/dev.aperture.launcher.HomeButtonService"
 adb shell settings put secure accessibility_enabled 1
 ```
-(If the existing value is `null` or empty, put just Veil's entry.) Veil also re-enables this itself if
+(If the existing value is `null` or empty, put just Aperture's entry.) Aperture also re-enables this itself if
 Android ever turns it off.
 
-Make Veil the home screen:
+Make Aperture the home screen:
 ```sh
-adb shell cmd role add-role-holder --user 0 android.app.role.HOME dev.veil.launcher        # Android 10+
-adb shell cmd package set-home-activity --user 0 dev.veil.launcher/.MainActivity           # Android 9 (or as fallback)
+adb shell cmd role add-role-holder --user 0 android.app.role.HOME dev.aperture.launcher        # Android 10+
+adb shell cmd package set-home-activity --user 0 dev.aperture.launcher/.MainActivity           # Android 9 (or as fallback)
 adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME   # check
 ```
-Veil Ambient as the screensaver (the TV's own timeout setting is untouched):
+Aperture Ambient as the screensaver (the TV's own timeout setting is untouched):
 ```sh
-adb shell settings put secure screensaver_components dev.veil.launcher/dev.veil.launcher.VeilDream
+adb shell settings put secure screensaver_components dev.aperture.launcher/dev.aperture.launcher.ApertureDream
 ```
 Fresh installs need all the grants above. Updates (`install -r`) keep them.
 
-**About the Home button:** on Google TV, Home goes to Google's launcher first, and Veil swaps it out (a brief
-flash). That's expected and accepted. On other TVs Home usually opens Veil directly. Don't disable the stock
+**About the Home button:** on Google TV, Home goes to Google's launcher first, and Aperture swaps it out (a brief
+flash). That's expected and accepted. On other TVs Home usually opens Aperture directly. Don't disable the stock
 launcher to "fix" the flash (rule 1).
 
 ---
@@ -187,40 +182,40 @@ launcher to "fix" the flash (rule 1).
 ## 5. First run and checks (the person uses the remote)
 
 Guide them through, and confirm each works:
-1. **Home** shows Veil. Press Home inside another app: it comes back to Veil.
+1. **Home** shows Aperture. Press Home inside another app: it comes back to Aperture.
 2. **Connect a tracker**: they pick Trakt, Simkl, MDBList or WeTrakr, scan the QR code (or enter the code on the
-   service's site), and Continue watching fills in. Then in the Veil menu, *Play shows with*: Nuvio or
+   service's site), and Continue watching fills in. Then in the Aperture menu, *Play shows with*: Nuvio or
    Stremio, and press a show to check it opens the right episode.
 3. **Artwork and logos** load. If they're missing, the TMDB key is wrong.
-4. **Apps row**: Veil starts with TizenTube, Nuvio and Spotify pinned. Any of them that isn't installed is
+4. **Apps row**: Aperture starts with TizenTube, Nuvio and Spotify pinned. Any of them that isn't installed is
    simply left out (the row always ends with *All apps*). Help them pin their own apps: *All apps* → hold
    OK on an app → *Pin to Home*. Pinned apps can be moved left/right the same way.
-5. **Veil menu** (OK on the "veil" button top left): which app plays shows, theme, weather city, music
+5. **Aperture menu** (OK on the "aperture" button top left): which app plays shows, theme, weather city, music
    mode (album art + lyrics, or visualizer), visualizer settings.
 6. **Privacy pill**: turning it on enables encrypted DNS. Browse a bit to check sites still load. Pause/off work.
-7. **Music**: play something in Spotify or similar, then open Ambient (Veil menu → *Start Veil Ambient*, or wait
+7. **Music**: play something in Spotify or similar, then open Ambient (Aperture menu → *Start Aperture Ambient*, or wait
    for the screensaver). Album art and lyrics, or the visualizer, should react.
 
-Useful logs: `adb logcat -s VeilViz VeilAudio AndroidRuntime`
-- `VeilViz` logs the visualizer's fps every 10 s.
-- `VeilAudio` logs beat-tracking stats every 5 s (bpm, how many hits landed on the beat).
+Useful logs: `adb logcat -s ApertureViz ApertureAudio AndroidRuntime`
+- `ApertureViz` logs the visualizer's fps every 10 s.
+- `ApertureAudio` logs beat-tracking stats every 5 s (bpm, how many hits landed on the beat).
 - `AndroidRuntime` shows crashes.
 
 ---
 
-## 6. Performance on this TV (it's likely slower than the TV Veil was built on)
+## 6. Performance on this TV (it's likely slower than the TV Aperture was built on)
 
-Veil was tuned on a Google TV Streamer (PowerVR GE9215 GPU). Most TVs are similar or slower. **Measure;
+Aperture was tuned on a Google TV Streamer (PowerVR GE9215 GPU). Most TVs are similar or slower. **Measure;
 don't guess.** Ask permission first if you'll press remote buttons yourself.
 
 ```sh
-adb shell dumpsys gfxinfo dev.veil.launcher reset
-# ...person uses Home for ~20 s: move between cards, open the Veil menu and the privacy panel...
-adb shell dumpsys gfxinfo dev.veil.launcher | grep -E "Total frames|Janky frames|90th|95th"
+adb shell dumpsys gfxinfo dev.aperture.launcher reset
+# ...person uses Home for ~20 s: move between cards, open the Aperture menu and the privacy panel...
+adb shell dumpsys gfxinfo dev.aperture.launcher | grep -E "Total frames|Janky frames|90th|95th"
 ```
 - Home idle is expected to draw only ~30 fps (the slow backdrop drift) with almost no jank.
 - Moving between cards around 5% jank is normal.
-- Visualizer: `VeilViz` should report ~30 fps.
+- Visualizer: `ApertureViz` should report ~30 fps.
 
 ### Lite mode (only for you, the agent; use only if needed)
 
@@ -238,9 +233,9 @@ Before lite mode, or instead of it, the person can lower **Trails** and **Glow**
 
 ---
 
-## 7. Updating Veil
+## 7. Updating Aperture
 
-When the person asks to update Veil (the Veil menu says "Update available"), on **the same computer** that
+When the person asks to update Aperture, on **the same computer** that
 built it (the signing key lives there):
 
 1. **Get the new code:** `git pull` in this repo. If they changed files themselves, show them what
@@ -256,7 +251,7 @@ built it (the signing key lives there):
    An update keeps everything: permissions, home screen, screensaver, tracker sign-in and settings. No grants
    need redoing. Never uninstall to "fix" an update; if it fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`,
    see Troubleshooting and ask before uninstalling (that resets everything).
-6. **Check:** Home still opens Veil, and the dot on the "veil" button is gone.
+6. **Check:** Home still opens Aperture, and the dot on the "aperture" button is gone.
 
 The section-0 rules still apply: don't press buttons on the TV while they use it, no force-stop.
 
@@ -264,18 +259,18 @@ The section-0 rules still apply: don't press buttons on the TV while they use it
 
 ## 8. If you change the code
 
-Rules that keep Veil smooth on weak TV GPUs:
+Rules that keep Aperture smooth on weak TV GPUs:
 - **Pre-render anything full-screen.** Live full-screen gradients, `RenderEffect` blur and non-standard
   blend modes (Overlay/Screen) cost 15–35 ms a frame each on TV GPUs. Anything that animates on Home sits on
   pre-rendered images (see `HomeShade`, `FrostCache`, `SlideshowShade`).
 - **Read animation values in `graphicsLayer {}` / draw blocks**, not during composition, or the whole screen
   recomposes every frame.
-- **Keep `clearAndSetSemantics {}` on the app, dream and dialog roots.** Veil's Home helper is an
+- **Keep `clearAndSetSemantics {}` on the app, dream and dialog roots.** Aperture's Home helper is an
   accessibility service, so Compose thinks a screen reader may be on and would rebuild its semantics tree on
   every animated frame (~70% of the main thread).
 - **Fade with `CompositingStrategy.ModulateAlpha`**, not offscreen layers.
-- **Profile:** Veil is `profileable`.
-  `adb shell simpleperf record --app dev.veil.launcher --duration 8 -g -o /data/local/tmp/p.data`, then
+- **Profile:** Aperture is `profileable`.
+  `adb shell simpleperf record --app dev.aperture.launcher --duration 8 -g -o /data/local/tmp/p.data`, then
   `simpleperf report --sort symbol --children`. Decode names with `app/build/outputs/mapping/release/mapping.txt`.
 - The UI is laid out for 1920x1080 at density 2 (dp-based). Other resolutions scale.
 - Unit tests: `./gradlew testReleaseUnitTest`.
@@ -283,8 +278,8 @@ Rules that keep Veil smooth on weak TV GPUs:
 ## Troubleshooting
 
 - **`INSTALL_FAILED_UPDATE_INCOMPATIBLE`**: it was built on another computer (different signature). Ask,
-  then `adb uninstall dev.veil.launcher` and install again. All grants must then be redone.
-- **Home button stops opening Veil**: check `enabled_accessibility_services` still contains Veil's entry and
+  then `adb uninstall dev.aperture.launcher` and install again. All grants must then be redone.
+- **Home button stops opening Aperture**: check `enabled_accessibility_services` still contains Aperture's entry and
   `accessibility_enabled` is 1 (rule 5: no force-stop).
 - **No "now playing" or lyrics**: redo `cmd notification allow_listener ...`.
 - **Visualizer missing or flat**: re-grant `RECORD_AUDIO`. If the menu says "not supported on this TV", the

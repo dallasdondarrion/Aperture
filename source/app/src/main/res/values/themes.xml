@@ -1,7 +1,7 @@
 <resources>
-    <color name="veil_bg">#FF0B0C0F</color>
-    <style name="Theme.Veil" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/veil_bg</item>
+    <color name="aperture_bg">#FF0B0C0F</color>
+    <style name="Theme.Aperture" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/aperture_bg</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowAnimationStyle">@null</item>
