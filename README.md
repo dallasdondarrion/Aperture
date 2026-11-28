@@ -17,6 +17,56 @@ To rebuild the downloadable APK, run `./gradlew -PapertureShareable assembleRele
 > **[`AGENT_INSTALL.md`](AGENT_INSTALL.md)**. It checks your TV, asks for your keys, backs up your settings,
 > and confirms before it changes anything.
 
+## Setup over ADB
+
+After installing Aperture, enable debugging in the TV’s **Developer options** and connect your computer. On TVs with **Wireless debugging**, follow the [Android wireless pairing steps](https://developer.android.com/tools/adb#wireless). On Android-based Fire TV devices, enable **ADB Debugging**, run `adb connect TV_IP:5555` with the Fire TV’s IP address, and accept the prompt on the TV.
+
+Run `adb devices -l` to confirm the TV is connected. If several devices appear, use `adb -s SERIAL shell` in place of `adb shell` below, using the TV’s serial from that list.
+
+Run the commands for the features you want. These grants normally persist when you update the same app with `adb install -r`.
+
+```bash
+# Let Aperture enable its Home helper, switch Private DNS, and select its screensaver
+adb shell pm grant dev.aperture.launcher android.permission.WRITE_SECURE_SETTINGS
+
+# Let Aperture change the screensaver timeout
+adb shell appops set dev.aperture.launcher WRITE_SETTINGS allow
+
+# Let Continue Watching read a player's Watch Next entries
+adb shell pm grant dev.aperture.launcher android.permission.READ_TV_LISTINGS
+
+# Enable Now Playing in the top bar and Ambient
+adb shell cmd notification allow_listener dev.aperture.launcher/dev.aperture.launcher.MediaListener
+
+# Select Aperture as Home on devices that support changing the default launcher
+adb shell cmd package set-home-activity dev.aperture.launcher/dev.aperture.launcher.MainActivity
+```
+
+Open Aperture once after granting secure-settings access so it can enable its Home-button helper. Your TV’s original launcher stays installed as a fallback. To use the screensaver, open **Appearance & Artwork → Aperture Ambient → TV Screensaver** and select the timeout there. Where the TV provider supplies `READ_EPG_DATA` as an install-time permission, Android grants it automatically.
+
+### TCL TVs only
+
+If the Home helper works until you restart the TV and your TCL firmware supports the `AUTO_START` app operation, allow the helper to start at boot:
+
+```bash
+adb shell appops set dev.aperture.launcher AUTO_START allow
+```
+
+Then go to **Settings → Accessibility** and toggle **Aperture home button** off and on once. If ADB reports an unknown operation, skip this firmware-specific step.
+
+### Check your setup
+
+```bash
+# Default Home activity: look for dev.aperture.launcher
+adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+
+# Running Home helper: look for HomeButtonService under Bound services
+adb shell dumpsys accessibility | grep -A 5 -i "bound services"
+
+# Watch Next permissions: look for granted=true
+adb shell dumpsys package dev.aperture.launcher | grep -E "READ_TV_LISTINGS|READ_EPG_DATA"
+```
+
 ## What you get
 
 - **Home**: full-screen artwork of the show or film you're on, with its title logo and a slow pan and zoom.
@@ -60,14 +110,14 @@ open the exact episode, ready to pick a stream.
 
 ## Permissions, and why
 
-A TV can't ask for these with a pop-up, so they're granted over ADB (the install guide explains each one first).
+See [Setup over ADB](#setup-over-adb) for the commands and the [install guide](AGENT_INSTALL.md) for additional permissions.
 
 | Permission | What it's used for | What it does **not** do |
 |---|---|---|
 | Home screen + Home-button helper (accessibility service) | Makes the remote's Home button open Aperture | Sees only the Home key and which app is in front. It can't read the screen or other keys |
 | Notification access | Reads "now playing" (song, artist, cover) from media apps | Ignores the contents of your notifications |
 | Audio (RECORD_AUDIO) | The visualizer reads the TV's **output** loudness live | No microphone. Nothing is recorded, stored or sent |
-| Secure settings (WRITE_SECURE_SETTINGS) | Turns the Private DNS blocking on and off; keeps the Home helper enabled | Nothing else |
+| Secure settings (WRITE_SECURE_SETTINGS) | Switches Private DNS, keeps the Home helper enabled, and selects Aperture Ambient as the screensaver | Nothing else |
 | Internet | The services below | - |
 
 ## Privacy
