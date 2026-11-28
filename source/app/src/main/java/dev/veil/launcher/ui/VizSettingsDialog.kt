@@ -66,7 +66,7 @@ import kotlin.math.roundToInt
 @Composable
 fun VizSettingsDialog(state: LauncherState) {
     val context = LocalContext.current
-    // Back returns to the Veil menu (the "Visualizer settings" button), not all the way home.
+    // Back returns to the Aperture menu (the "Visualizer settings" button), not all the way home.
     val close = { VizSettings.save(context); state.vizSettingsOpen = false; state.menuReturn = "viz" }
     val first = remember { FocusRequester() }
     val nextButton = remember { FocusRequester() }

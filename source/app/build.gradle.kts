@@ -31,16 +31,6 @@ listOf(
             .getProperty(k)?.let { keys.setProperty(k, it) }
     }
 }
-// When this source was last changed (git commit time of source/ or launcher/), for "update available".
-// Falls back to the build time when there's no git (e.g. a ZIP download).
-// For testing the notice: gradle assembleRelease -PveilSourceTime=<unix seconds> pretends to be older.
-val sourceTime: Long = (findProperty("veilSourceTime") as String?)?.toLongOrNull() ?: runCatching {
-    val p = ProcessBuilder("git", "log", "-1", "--format=%ct", "--", ".")
-        .directory(rootProject.projectDir).redirectErrorStream(true).start()
-    val out = p.inputStream.bufferedReader().readText().trim()
-    p.waitFor()
-    out.toLong()
-}.getOrElse { System.currentTimeMillis() / 1000 }
 // Escape non-ASCII as \uXXXX so the generated Java source is encoding-proof.
 fun key(name: String) = "\"" + keys.getProperty(name, "").trim()
     .map { c -> if (c.code > 127) "\\u%04x".format(c.code) else c.toString() }.joinToString("") + "\""
@@ -50,7 +40,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "dev.veil.launcher"
+        applicationId = "dev.aperture.launcher" // namespace stays dev.veil.launcher so the code needs no package move
         minSdk = 28 // Android 9+. Newer-only features are guarded with version checks.
         targetSdk = 34
         versionCode = 3
@@ -65,10 +55,6 @@ android {
         buildConfigField("String", "NEXTDNS_PROFILE", key("NEXTDNS_PROFILE"))
         buildConfigField("String", "NEXTDNS_API_KEY", key("NEXTDNS_API_KEY"))
         buildConfigField("String", "WEATHER_CITY", key("WEATHER_CITY"))
-        // "Update available" in the Veil menu: one request a day to GitHub's public API. On unless
-        // keys.properties has UPDATE_CHECK=false (it can also be switched off on the TV).
-        buildConfigField("boolean", "UPDATE_CHECK", (keys.getProperty("UPDATE_CHECK", "true").trim() != "false").toString())
-        buildConfigField("long", "SOURCE_TIME", "${sourceTime}L")
         // Lighter graphics for slow TVs (see AGENT_INSTALL.md). Off unless keys.properties has LITE_MODE=true.
         buildConfigField("boolean", "LITE_MODE", (keys.getProperty("LITE_MODE", "false").trim() == "true").toString())
     }

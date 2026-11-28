@@ -107,7 +107,6 @@ fun VeilApp(state: LauncherState) {
     }
     if (state.weatherPicker) WeatherPicker(state)
     if (state.vizSettingsOpen) VizSettingsDialog(state)
-    if (state.updateDialog) UpdateDialog(state)
 
     // Veil Ambient sits above everything; any button press (handled in MainActivity) dismisses it.
     AnimatedVisibility(visible = state.ambient, enter = fadeIn(tween(900)), exit = fadeOut(tween(350))) {
@@ -173,7 +172,7 @@ private fun MusicMenu(state: LauncherState) {
     val appName = track?.let { t -> state.apps.firstOrNull { it.pkg == t.pkg }?.label } ?: "app"
     val actions = listOf(
         SheetAction("Open $appName", VeilIcons.Play) { state.openNowPlayingApp() },
-        SheetAction("Veil Ambient", VeilIcons.Sparkle) { state.startAmbient() },
+        SheetAction("Aperture Ambient", VeilIcons.Sparkle) { state.startAmbient() },
     )
     ActionSheet(title = track?.title ?: "Now playing", actions = actions, onDismiss = { state.musicSheet = false })
 }
@@ -254,7 +253,7 @@ private fun ButtonMappingDialog(state: LauncherState) {
         ) {
             Text("Button Mapping", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Veil.Text)
             Text(
-                "Assign a remote shortcut to Recent Apps or any installed app. The Home helper must be enabled for mappings to work outside Veil.",
+                "Assign a remote shortcut to Recent Apps or any installed app. The Home helper must be enabled for mappings to work outside Aperture.",
                 fontSize = 12.sp, color = Veil.Text.copy(alpha = 0.72f), modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
             )
             when {
@@ -264,7 +263,7 @@ private fun ButtonMappingDialog(state: LauncherState) {
                 }
                 state.buttonMappingChoosingTarget -> {
                     MenuButton(
-                        icon = VeilIcons.Grid, title = "Recent Apps", subtitle = "Open Veil’s recent apps row",
+                        icon = VeilIcons.Grid, title = "Recent Apps", subtitle = "Open Aperture’s recent apps row",
                         onClick = { state.completeButtonMapping("switcher") },
                     )
                     Text("INSTALLED APPS", fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = Veil.Text.copy(alpha = 0.55f), modifier = Modifier.padding(top = 12.dp, bottom = 5.dp))

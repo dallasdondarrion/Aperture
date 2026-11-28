@@ -201,7 +201,7 @@ class HomeButtonService : AccessibilityService() {
             ).apply {
                 gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 y = dp(48)
-                title = "Veil Recent Apps"
+                title = "Aperture Recent Apps"
             }
             (getSystemService(WINDOW_SERVICE) as WindowManager).addView(root, params)
         } catch (e: Exception) {

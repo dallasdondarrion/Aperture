@@ -34,7 +34,7 @@ data class VeilThemeSpec(
 
 object Themes {
     val all = listOf(
-        VeilThemeSpec("veil", "Veil", Color(0xFF15171C), Color(0xFFD9FF6B)) { VeilIcons.Lock },
+        VeilThemeSpec("veil", "Aperture", Color(0xFF15171C), Color(0xFFD9FF6B)) { VeilIcons.Aperture },
         VeilThemeSpec("aurora", "Aurora", Color(0xFF0E1621), Color(0xFF5EF0C2)) { VeilIcons.Wave },
         VeilThemeSpec("ember", "Ember", Color(0xFF1B1411), Color(0xFFFFA45C)) { VeilIcons.Flame },
         VeilThemeSpec("haze", "Haze", Color(0xFF17131F), Color(0xFFC9B8FF)) { VeilIcons.Moon },

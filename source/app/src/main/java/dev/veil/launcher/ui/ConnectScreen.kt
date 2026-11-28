@@ -121,7 +121,7 @@ private fun ServicePicker(state: LauncherState) {
     Text("Where do you track what you watch?", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.9).sp)
     Spacer(Modifier.height(8.dp))
     Text(
-        "Veil shows your Continue Watching from one service. Your history stays there.",
+        "Aperture shows your Continue Watching from one service. Your history stays there.",
         fontSize = 12.sp, color = Veil.Text.copy(alpha = 0.65f),
     )
     Spacer(Modifier.height(26.dp))
@@ -246,7 +246,7 @@ private fun ClientIdForm(state: LauncherState) {
         }
         if (state.trakt.usingOwnId) {
             Pill(onClick = { state.saveClientId(null) }, padding = PaddingValues(horizontal = 18.dp, vertical = 6.dp)) {
-                Text("Use Veil's Trakt app", fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Text("Use Aperture's Trakt app", fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

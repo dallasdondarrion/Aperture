@@ -118,7 +118,7 @@ fun ArtTintEffect(url: String?, active: Boolean = true) {
     val context = LocalContext.current
     val theme = ThemeState.current.accent
     var target by remember { mutableStateOf<Color?>(null) }
-    // Paused while the Veil menu is open, so picking a theme shows the theme's own accent.
+    // Paused while the Aperture menu is open, so picking a theme shows the theme's own accent.
     LaunchedEffect(url, ArtTint.enabled, active) {
         target = if (url != null && ArtTint.enabled && active) runCatching { ArtColor.accentFor(context, url) }.getOrNull() else null
     }

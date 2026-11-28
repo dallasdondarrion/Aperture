@@ -130,10 +130,10 @@ fun HomeScreen(state: LauncherState) {
     }
 
     // Frosted glass: while a menu is open, the artwork behind it turns soft and the page fades back, so
-    // the menu's text always sits on a calm surface. Dropdown panels (Veil menu, privacy) leave the top
+    // the menu's text always sits on a calm surface. Dropdown panels (Aperture menu, privacy) leave the top
     // bar alone; full menus (hold menus, pickers) fade it too.
     val dialogOpen = state.sheet != null || state.privacySheet || state.musicSheet || state.watchSheet != null ||
-        state.settingsPage != null || state.weatherPicker || state.vizSettingsOpen || state.updateDialog
+        state.settingsPage != null || state.weatherPicker || state.vizSettingsOpen
     val panelOpen = state.veilMenuOpen || (state.privacyFocused && state.dnsAvailable)
     // Read only at draw time (graphicsLayer blocks): reading these during composition rebuilt the whole of
     // Home on every frame of the 0.26 s animation whenever a menu opened or closed.
@@ -247,7 +247,7 @@ private fun HeroBody(hero: WatchItem?, state: LauncherState) {
         if (hero == null) {
             Text("PRIVATE BY DESIGN", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp, color = Veil.Accent)
             Text(
-                if (state.connected) "Welcome back" else "Welcome to Veil",
+                if (state.connected) "Welcome back" else "Welcome to Aperture",
                 fontSize = 48.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.6).sp,
             )
             Text(

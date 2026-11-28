@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">Veil</string>
-    <string name="a11y_label">Veil home button</string>
-    <string name="media_label">Veil now playing</string>
-    <string name="a11y_desc">Makes the remote\'s Home button open Veil instead of the Google TV home screen. It only listens for the Home button and never reads screen content.</string>
+    <string name="app_name">Aperture</string>
+    <string name="a11y_label">Aperture home button</string>
+    <string name="media_label">Aperture now playing</string>
+    <string name="a11y_desc">Makes the remote\'s Home button open Aperture instead of the Google TV home screen. It only listens for the Home button and never reads screen content.</string>
 </resources>

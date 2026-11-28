@@ -567,61 +567,8 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         scope.launch { delay(6_000); if (dnsMessage == msg) dnsMessage = null }
     }
 
-    // ---- "Update available" (Veil menu row + a dot on the "veil" button; never a popup) -----------
-
-    /** Daily check for a newer Veil on GitHub. Default from the build (UPDATE_CHECK), switchable on the TV. */
-    var updateCheck by mutableStateOf(prefs.getBoolean("update_check", BuildConfig.UPDATE_CHECK))
-        private set
-    private var latestUpdate by mutableStateOf(
-        prefs.getString("update_sha", null)?.let {
-            dev.veil.launcher.data.UpdateCheck.Update(it, prefs.getLong("update_time", 0), prefs.getString("update_title", "").orEmpty())
-        },
-    )
-    /** "Hide until the next update" belongs to the build it was chosen on; a reinstall shows it again. */
-    private var hiddenUpdate by mutableStateOf(
-        prefs.getString("update_hidden", null)?.takeIf { prefs.getLong("update_hidden_src", 0) == BuildConfig.SOURCE_TIME },
-    )
-    /** The bigger "Update available" window, opened from the Veil menu row. */
-    var updateDialog by mutableStateOf(false)
-
-    /**
-     * The newer version to mention, if any. "Newer" means changed on GitHub well after this build's own
-     * source (2 h of slack: the public commit is made a little after the code it publishes).
-     */
-    val availableUpdate: dev.veil.launcher.data.UpdateCheck.Update?
-        get() = latestUpdate?.takeIf {
-            updateCheck && it.sha != hiddenUpdate && it.time > BuildConfig.SOURCE_TIME * 1000 + 2 * 3600_000L
-        }
-
-    fun toggleUpdateCheck() {
-        updateCheck = !updateCheck
-        prefs.edit().putBoolean("update_check", updateCheck).putLong("update_checked", 0).apply()
-        if (updateCheck) checkForUpdate()
-    }
-
-    /** "Hide until the next update": forgets this one; a newer commit shows again. */
-    fun hideUpdate() {
-        hiddenUpdate = latestUpdate?.sha
-        prefs.edit().putString("update_hidden", hiddenUpdate).putLong("update_hidden_src", BuildConfig.SOURCE_TIME).apply()
-    }
-
-    /** At most once a day, never in the first minutes after boot, silent on any failure. */
-    private fun checkForUpdate() {
-        if (!updateCheck) return
-        val now = System.currentTimeMillis()
-        if (android.os.SystemClock.elapsedRealtime() < 3 * 60_000L) return
-        if (now - prefs.getLong("update_checked", 0) < 24 * 3600_000L) return
-        prefs.edit().putLong("update_checked", now).apply()
-        scope.launch {
-            val u = withContext(Dispatchers.IO) { dev.veil.launcher.data.UpdateCheck.latest() } ?: return@launch
-            latestUpdate = u
-            prefs.edit().putString("update_sha", u.sha).putLong("update_time", u.time).putString("update_title", u.title).apply()
-        }
-    }
-
     /** Weather every 30 min, blocked counter every 5 min. Cheap to call often. */
     fun refreshExtras() {
-        checkForUpdate()
         dnsOn = dns.isOn
         dnsResumeAt = dns.resumeAt
         val now = System.currentTimeMillis()
@@ -717,10 +664,10 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         if (on) dev.veil.launcher.ui.Sfx.on() else dev.veil.launcher.ui.Sfx.off()
     }
 
-    // ---- Veil menu (drops down from the wordmark) -------------------------------------------------
+    // ---- Aperture menu (drops down from the wordmark) -------------------------------------------------
 
     var veilMenuOpen by mutableStateOf(false)
-    /** Bumped when OK opens the Veil menu, so focus moves into it. */
+    /** Bumped when OK opens the Aperture menu, so focus moves into it. */
     var veilMenuFocusTick by mutableStateOf(0)
     var vizSettingsOpen by mutableStateOf(false)
     /** Which Veil-menu button should get focus back after its window closes ("viz", "weather"). */
@@ -844,7 +791,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
 
     fun chooseScreensaverMinutes(minutes: Int) {
         if (!screensaver.canSetTimeout) {
-            showToast("Allow once over adb: appops set dev.veil.launcher WRITE_SETTINGS allow"); return
+            showToast("Allow once over adb: appops set dev.aperture.launcher WRITE_SETTINGS allow"); return
         }
         if (!screensaver.setTimeoutMinutes(minutes)) showToast("Couldn't change the screensaver time")
         screensaverTick++
@@ -925,7 +872,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     /** Music playing: ambient after 30 s idle on Home. Otherwise it only starts from the TV's screensaver or the menu. */
     fun checkIdle() {
         if (ambient || screen != Screen.HOME || sheet != null || privacySheet || musicSheet || weatherPicker ||
-            settingsPage != null || vizSettingsOpen || updateDialog || watchSheet != null
+            settingsPage != null || vizSettingsOpen || watchSheet != null
         ) return
         val idle = System.currentTimeMillis() - lastInput
         val playing = nowPlaying.track?.playing == true
@@ -958,7 +905,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
      */
     fun chooseService(s: Service) {
         // Never sign out of the current service for one that can't sign in.
-        if (!available(s)) { showToast("${s.title} isn't set up in this version of Veil yet"); return }
+        if (!available(s)) { showToast("${s.title} isn't set up in this version of Aperture yet"); return }
         if (s == service && connected) { cancelConnect(); return } // already connected: nothing to do
         if (s != service) {
             tracker.disconnect()
@@ -984,7 +931,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         if (!t.hasKeys) {
             connectStatus = ""
             if (t.service == Service.TRAKT) editClientId()
-            else connectStatus = "$name isn't set up in this version of Veil yet."
+            else connectStatus = "$name isn't set up in this version of Aperture yet."
             return
         }
         connectStatus = "Getting a code…"
@@ -1017,7 +964,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
                     connectStatus = "Trakt didn't accept this client ID. Check it and enter it again."
                     editClientId()
                 } else {
-                    connectStatus = "$name didn't accept Veil's app ID. Please report this on GitHub."
+                    connectStatus = "$name didn't accept Aperture's app ID. Please report this on GitHub."
                 }
             } catch (e: Exception) {
                 connectStatus = "Couldn't reach $name. Check the network and try again."
@@ -1079,7 +1026,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
 
-    // ---- Which app plays Continue Watching (chosen once in the Veil menu) ----
+    // ---- Which app plays Continue Watching (chosen once in the Aperture menu) ----
 
     /**
      * The apps Continue Watching can play with. Watch Next apps publish their own Continue Watching row to Android TV

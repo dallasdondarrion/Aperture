@@ -103,6 +103,7 @@ private fun icon(name: String, d: String, filled: Boolean = false): ImageVector 
     ).build()
 
 object VeilIcons {
+    val Aperture = icon("aperture", "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z M14.31 8l5.74 9.94 M9.69 8h11.48 M7.38 12l5.74-9.94 M9.69 16L3.95 6.06 M14.31 16H2.83 M16.62 12l-5.74 9.94")
     val Lock = icon("lock", "M8 11h8a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3z M8 11V8a4 4 0 0 1 8 0v3")
     val Gear = icon(
         "gear",
@@ -205,7 +206,7 @@ fun TopBar(state: LauncherState, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             var privacyFocused by remember { mutableStateOf(false) }
-            // Same short delay as the Veil menu, so passing over the pill doesn't flash the panel.
+            // Same short delay as the Aperture menu, so passing over the pill doesn't flash the panel.
             LaunchedEffect(privacyFocused) {
                 if (privacyFocused) { delay(200); state.onPrivacyFocus(true) } else state.onPrivacyFocus(false)
             }
@@ -295,7 +296,7 @@ private fun PrivacyPanel(state: LauncherState) {
                 when {
                     paused -> "Taking a breather."
                     !on -> "The veil is down."
-                    d == null -> "Veil Shield is up."
+                    d == null -> "Aperture Shield is up."
                     d.blocked == 0 -> "All quiet. Nothing's slipped through."
                     d.blocked == 1 -> "1 tracker stopped at the door."
                     else -> "${nf.format(d.blocked)} trackers stopped at the door."

@@ -89,7 +89,7 @@ fun IntroOverlay(running: Boolean, onDone: () -> Unit) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    VeilIcons.Lock, contentDescription = null, tint = accent,
+                    VeilIcons.Aperture, contentDescription = null, tint = accent,
                     modifier = Modifier.size(34.dp).graphicsLayer {
                         val v = lock.value
                         alpha = v.coerceIn(0f, 1f); scaleX = 0.6f + 0.4f * v; scaleY = 0.6f + 0.4f * v
@@ -97,7 +97,7 @@ fun IntroOverlay(running: Boolean, onDone: () -> Unit) {
                 )
                 Spacer(Modifier.width(14.dp))
                 Text(
-                    "veil", fontSize = 56.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp, color = Veil.Text,
+                    "aperture", fontSize = 56.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp, color = Veil.Text,
                     modifier = Modifier.drawWithContent {
                         // Unveil: clip to a soft-edged window that moves left to right.
                         val r = reveal.value

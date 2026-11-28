@@ -90,7 +90,7 @@ import java.text.NumberFormat
  * Veil Ambient: one calm full-screen mode with two faces.
  *  - Music playing → blurred, slowly breathing album art with the track in large type.
  *  - Otherwise → a slow, drifting slideshow of your Continue Watching artwork.
- * Both share the same frame: clock + weather top right, Veil Shield line bottom right.
+ * Both share the same frame: clock + weather top right, Aperture Shield line bottom right.
  */
 @Composable
 fun AmbientScreen(
@@ -167,9 +167,9 @@ fun AmbientScreen(
             Modifier.align(Alignment.TopStart).padding(start = 48.dp, top = 30.dp).alpha(chrome),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(VeilIcons.Lock, contentDescription = null, modifier = Modifier.size(12.dp), tint = Veil.Text.copy(alpha = 0.7f))
+            Icon(VeilIcons.Aperture, contentDescription = null, modifier = Modifier.size(12.dp), tint = Veil.Text.copy(alpha = 0.7f))
             Spacer(Modifier.width(6.dp))
-            Text("veil", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Veil.Text.copy(alpha = 0.7f))
+            Text("aperture", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Veil.Text.copy(alpha = 0.7f))
         }
         Row(
             Modifier.align(Alignment.TopEnd).padding(end = 48.dp, top = 24.dp).alpha(chrome),
@@ -194,12 +194,12 @@ fun AmbientScreen(
             Spacer(Modifier.width(7.dp))
             Text(
                 when {
-                    !dnsOn -> "Veil Shield is off"
+                    !dnsOn -> "Aperture Shield is off"
                     // Sundays: the weekly report, in the same quiet line.
                     sunday && weeklyBlocked != null ->
-                        "Veil Shield · ${NumberFormat.getIntegerInstance().format(weeklyBlocked)} trackers blocked this week"
-                    blocked == null -> "Veil Shield is up"
-                    else -> "Veil Shield · ${NumberFormat.getIntegerInstance().format(blocked)} trackers blocked today"
+                        "Aperture Shield · ${NumberFormat.getIntegerInstance().format(weeklyBlocked)} trackers blocked this week"
+                    blocked == null -> "Aperture Shield is up"
+                    else -> "Aperture Shield · ${NumberFormat.getIntegerInstance().format(blocked)} trackers blocked today"
                 },
                 fontSize = 10.sp, color = Veil.Text.copy(alpha = 0.7f),
             )
