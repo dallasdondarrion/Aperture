@@ -16,20 +16,52 @@ no tracking.
 
 More in [`screenshots/`](screenshots).
 
-### Install Aperture
+## Install
 
-[Download Aperture.apk](https://github.com/dallasdondarrion/Aperture/raw/refs/heads/customized/downloads/Aperture.apk) and open it on your Android-based Fire TV. In Aperture, open **Appearance & Artwork → TMDB API Key**, enter your own key, and choose **Save**. The download contains no personal TMDB key.
+There are two ways to install Aperture. Pick one.
 
-To rebuild the downloadable APK, run `./gradlew -PapertureShareable assembleRelease` from the `source` directory. This skips the local `keys.properties` file.
+| | **Option 1: let an AI agent do it** | **Option 2: install the APK yourself** |
+|---|---|---|
+| What it does | Builds Aperture from source with your own keys, installs it, grants its permissions and enables Home | Installs the ready-made APK; you run the permission commands and enter your TMDB key |
+| You need | A computer with JDK 17 and the Android SDK tools, an AI coding agent, and a free TMDB key | A computer with ADB, and a free TMDB key |
+| Best for | Hands-off setup, plus an undo script for your TV | The quickest install, with nothing to build |
 
-> **Building a personal version:** Aperture is built from source with *your own* API keys. The easiest way is to give this repo
-> to an AI coding agent (for example Claude Code) and ask it to follow
-> **[`AGENT_INSTALL.md`](AGENT_INSTALL.md)**. It checks your TV, asks for your keys, backs up your settings,
-> and confirms before it changes anything.
+You need a free **TMDB API key** either way. It gives Aperture its artwork and title logos. Get one at
+[themoviedb.org](https://www.themoviedb.org) under **Settings → API**.
+
+### Option 1: let an AI agent do it
+
+Give this repo to an AI coding agent, for example [Claude Code](https://claude.com/claude-code), and ask:
+
+> Follow `AGENT_INSTALL.md` to install Aperture on my TV.
+
+The agent follows **[`AGENT_INSTALL.md`](AGENT_INSTALL.md)**. It checks your TV and computer, asks for your
+TMDB key, saves your TV's current settings, writes an undo script, builds Aperture with your key, installs it, grants the
+permissions it needs and enables the Home button helper. It tells you what each step does and asks before it changes
+anything on the TV. You don't need the manual commands below.
+
+### Option 2: install the APK yourself
+
+1. **Download** [Aperture.apk](https://github.com/dallasdondarrion/Aperture/raw/refs/heads/customized/downloads/Aperture.apk).
+   It contains no personal TMDB key.
+2. **Connect your computer to the TV over ADB.** See [Setup over ADB](#setup-over-adb) below for how to enable
+   debugging and connect, on Google TV or Fire TV.
+3. **Install it**, from the folder with the file:
+   ```bash
+   adb install -r Aperture.apk
+   ```
+4. **Grant the permissions** by running the commands in [Setup over ADB](#setup-over-adb), then open Aperture once so it can
+   turn on its Home button helper. On a TCL TV, also run the TCL command there.
+5. **Add your TMDB key.** In Aperture, open **Appearance & Artwork → TMDB API Key**, enter your key with the
+   remote and choose **Save**.
+6. **Pick your player and tracker** in the Aperture menu: **Play Shows with**, and **Connect** for Trakt, Simkl,
+   MDBList or WeTrakr.
+
+To update later, install a newer APK the same way (step 3). See [Updating](#updating).
 
 ## Setup over ADB
 
-After installing Aperture, enable debugging in the TV’s **Developer options** and connect your computer. On TVs with **Wireless debugging**, follow the [Android wireless pairing steps](https://developer.android.com/tools/adb#wireless). On Android-based Fire TV devices, enable **ADB Debugging**, run `adb connect TV_IP:5555` with the Fire TV’s IP address, and accept the prompt on the TV.
+This section is for Option 2 (and a useful reference for Option 1). After installing Aperture, enable debugging in the TV’s **Developer options** and connect your computer. On TVs with **Wireless debugging**, follow the [Android wireless pairing steps](https://developer.android.com/tools/adb#wireless). On Android-based Fire TV devices, enable **ADB Debugging**, run `adb connect TV_IP:5555` with the Fire TV’s IP address, and accept the prompt on the TV.
 
 Run `adb devices -l` to confirm the TV is connected. If several devices appear, use `adb -s SERIAL shell` in place of `adb shell` below, using the TV’s serial from that list.
 
@@ -102,8 +134,8 @@ adb shell dumpsys package dev.aperture.launcher | grep -E "READ_TV_LISTINGS|READ
 ## Requirements
 
 - An Android TV or Google TV, **Android 9 or newer**, controllable over ADB (developer options).
-- A computer (Windows, macOS or Linux) with JDK 17 and the Android SDK command-line tools. Gradle comes
-  with the repo (`source/gradlew`).
+- A computer (Windows, macOS or Linux). To build from source (Option 1), it also needs JDK 17 and the Android SDK
+  command-line tools. Gradle comes with the repo (`source/gradlew`). Option 2 needs only ADB.
 - **Your own free API keys** (the repo contains none, apart from the shared tracker apps below):
 
 | Key | Needed for | Where |
@@ -177,6 +209,9 @@ cp keys.properties.example keys.properties   # then fill in your keys
 ./gradlew assembleRelease                    # → app/build/outputs/apk/release/app-release.apk
 ```
 See [`AGENT_INSTALL.md`](AGENT_INSTALL.md) for installing, permissions and performance notes.
+
+To build the downloadable APK instead (no personal TMDB key), run `./gradlew -PapertureShareable assembleRelease` from the
+`source` directory. This skips your local `keys.properties`.
 
 ## Credits
 
