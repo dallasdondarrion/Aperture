@@ -6,6 +6,16 @@ no tracking.
 
 ![Aperture](source/app/src/main/res/drawable-nodpi/banner.png)
 
+![Home](screenshots/01-home.png)
+
+| ![Aperture menu](screenshots/02-aperture-menu.png) | ![Aperture menu, continued](screenshots/03-aperture-menu-continued.png) |
+|---|---|
+| ![Play Shows with](screenshots/04-play-shows-with.png) | ![Aperture Ambient](screenshots/05-aperture-ambient.png) |
+
+![Recent Apps](screenshots/06-recent-apps.png)
+
+More in [`screenshots/`](screenshots).
+
 ### Install Aperture
 
 [Download Aperture.apk](https://github.com/dallasdondarrion/Aperture/raw/refs/heads/customized/downloads/Aperture.apk) and open it on your Android-based Fire TV. In Aperture, open **Appearance & Artwork → TMDB API Key**, enter your own key, and choose **Save**. The download contains no personal TMDB key.
