@@ -212,12 +212,6 @@ private fun AperturePanel(state: LauncherState, firstItem: FocusRequester) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Header
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("aperture", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp)
-            Text("Private by design · no ads · no tracking", fontSize = 9.sp, color = Aperture.Text.copy(alpha = 0.6f))
-        }
-
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel("PLAYBACK")
             MenuButton(
