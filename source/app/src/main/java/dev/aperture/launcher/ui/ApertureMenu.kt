@@ -410,7 +410,12 @@ internal fun PlayerSettingsDialog(state: LauncherState) {
         }
     }
     SettingsDialog("Play Shows with", state.toast, close) {
-        LauncherState.Player.entries.forEach { player ->
+        listOf(
+            LauncherState.Player.NUVIO_MAIN,
+            LauncherState.Player.NUVIO_ARC,
+            LauncherState.Player.NUVIO_IPTV,
+            LauncherState.Player.NUVIO_LEGACY,
+        ).forEach { player ->
             val installed = state.isInstalled(player)
             val selected = state.player == player
             MenuButton(
