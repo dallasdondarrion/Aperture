@@ -19,6 +19,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import androidx.compose.ui.graphics.toArgb
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -136,6 +137,11 @@ class HomeButtonService : AccessibilityService() {
     /** Recent apps opens as an accessibility overlay, so the current app stays on screen underneath it. */
     private fun showRecentAppsOverlay() {
         dismissRecentAppsOverlay()
+        // Same colours as Aperture's own Recent Apps window: the active theme's frosted panel.
+        dev.aperture.launcher.ui.ThemeState.load(applicationContext)
+        val sheetColor = dev.aperture.launcher.ui.Aperture.Sheet.toArgb()
+        val manrope = runCatching { resources.getFont(R.font.manrope) }.getOrNull()
+        fun face(weight: Int) = manrope?.let { runCatching { android.graphics.Typeface.create(it, weight, false) }.getOrNull() }
         val prefs = getSharedPreferences("veil", MODE_PRIVATE)
         val packages = prefs.getString("recent_app_packages", "").orEmpty().split('|').filter { it.isNotBlank() && dev.aperture.launcher.data.RecentFilter.allowed(this, it) }.distinct()
         val entries = packages.mapNotNull { pkg ->
@@ -150,17 +156,25 @@ class HomeButtonService : AccessibilityService() {
         recentOverlaySelected = 0
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(12), dp(16), dp(14))
-            background = rounded(Color.argb(244, 25, 29, 37), dp(24))
+            gravity = Gravity.START
+            setPadding(dp(22), dp(18), dp(22), dp(18))
+            background = rounded(sheetColor, dp(22))
             addView(TextView(this@HomeButtonService).apply {
                 text = "Recent apps"
-                setTextColor(Color.WHITE)
-                textSize = 14f
-                gravity = Gravity.CENTER
-                setPadding(0, 0, 0, dp(8))
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            val row = LinearLayout(this@HomeButtonService).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+                setTextColor(TEXT_COLOR)
+                textSize = 18f
+                typeface = face(700) ?: android.graphics.Typeface.DEFAULT_BOLD
+                gravity = Gravity.START
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(TextView(this@HomeButtonService).apply {
+                text = "Choose an app to return to it"
+                setTextColor(Color.argb(179, 244, 245, 247))
+                textSize = 11f
+                face(400)?.let { typeface = it }
+                gravity = Gravity.START
+                setPadding(0, dp(3), 0, dp(12))
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val row = LinearLayout(this@HomeButtonService).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.START }
             val tiles = entries.mapIndexed { index, (pkg, label, intent) ->
                 LinearLayout(this@HomeButtonService).apply {
                     orientation = LinearLayout.VERTICAL
@@ -173,7 +187,8 @@ class HomeButtonService : AccessibilityService() {
                     }, LinearLayout.LayoutParams(dp(48), dp(48)))
                     addView(TextView(this@HomeButtonService).apply {
                         text = label
-                        setTextColor(Color.WHITE)
+                        setTextColor(TEXT_COLOR)
+                        face(600)?.let { typeface = it }
                         textSize = 10.5f
                         maxLines = 1
                         ellipsize = android.text.TextUtils.TruncateAt.END
@@ -199,8 +214,7 @@ class HomeButtonService : AccessibilityService() {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT,
             ).apply {
-                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                y = dp(48)
+                gravity = Gravity.CENTER
                 title = "Aperture Recent Apps"
             }
             (getSystemService(WINDOW_SERVICE) as WindowManager).addView(root, params)
@@ -211,9 +225,30 @@ class HomeButtonService : AccessibilityService() {
         }
     }
 
+    /** The target ("switcher" or "app:<package>") mapped to this remote button, if any. */
+    private fun mappedTargetFor(keyCode: Int): String? = runCatching {
+        val mappings = org.json.JSONArray(getSharedPreferences("veil", MODE_PRIVATE).getString("button_mappings", "[]"))
+        (0 until mappings.length()).firstNotNullOfOrNull { i ->
+            val item = mappings.optJSONObject(i) ?: return@firstNotNullOfOrNull null
+            item.optString("target").takeIf { item.optInt("key", KeyEvent.KEYCODE_UNKNOWN) == keyCode }
+        }
+    }.getOrNull()
+
     private fun handleRecentOverlayKey(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_UP) return true
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (captureKeyRelease == event.keyCode) captureKeyRelease = null
+            return true
+        }
         if (event.action != KeyEvent.ACTION_DOWN) return true
+        // A mapped button pressed while the popup is open must not reach the TV's own action for that button.
+        // Pressing the Recent Apps button again closes the popup.
+        mappedTargetFor(event.keyCode)?.let { target ->
+            if (event.repeatCount == 0) {
+                captureKeyRelease = event.keyCode // swallow the key-up that follows once the popup is gone
+                if (target == "switcher") dismissRecentAppsOverlay()
+            }
+            return true
+        }
         when (event.keyCode) {
             KeyEvent.KEYCODE_BACK -> dismissRecentAppsOverlay()
             KeyEvent.KEYCODE_HOME -> { dismissRecentAppsOverlay(); goHome() }
@@ -278,9 +313,9 @@ class HomeButtonService : AccessibilityService() {
 
 
     private fun tileBackground(selected: Boolean) = rounded(
-        if (selected) Color.argb(255, 74, 87, 103) else Color.TRANSPARENT,
+        if (selected) Color.argb(31, 255, 255, 255) else Color.TRANSPARENT,
         dp(16),
-    ).apply { if (selected) setStroke(dp(2), Color.argb(240, 213, 226, 244)) }
+    )
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
@@ -378,6 +413,8 @@ class HomeButtonService : AccessibilityService() {
 
     private companion object {
         const val GOOGLE_HOME = "com.google.android.apps.tv.launcherx"
+        /** Aperture's text colour (#F4F5F7), used in the Recent Apps popup. */
+        val TEXT_COLOR: Int = Color.argb(255, 244, 245, 247)
 
         /**
          * Open Aperture on its own right after the TV boots, before any window event arrives. Set to false if a TV that
