@@ -461,6 +461,7 @@ internal fun AmbientSettingsDialog(state: LauncherState) {
             onClick = state::toggleScreensaver,
         )
         if (state.screensaverIsAperture) {
+            SectionLabel("START SCREENSAVER AFTER INACTIVITY")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(5, 10, 15).forEach { minutes ->
                     ModeChip(
@@ -470,16 +471,17 @@ internal fun AmbientSettingsDialog(state: LauncherState) {
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SectionLabel("TRENDING PERIOD")
+            AmbientSectionHeading("Movie & TV Artwork")
+            SectionLabel("TMDB TRENDING TITLES")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ModeChip("Daily", ApertureIcons.Sparkle, state.ambientTrendingWindow == "day", Modifier.weight(1f)) {
+                ModeChip("Today", ApertureIcons.Sparkle, state.ambientTrendingWindow == "day", Modifier.weight(1f)) {
                     state.chooseAmbientTrendingWindow("day")
                 }
-                ModeChip("Weekly", ApertureIcons.Sparkle, state.ambientTrendingWindow == "week", Modifier.weight(1f)) {
+                ModeChip("This Week", ApertureIcons.Sparkle, state.ambientTrendingWindow == "week", Modifier.weight(1f)) {
                     state.chooseAmbientTrendingWindow("week")
                 }
             }
-            SectionLabel("MOVIE BACKGROUNDS")
+            SectionLabel("NUMBER OF TRENDING MOVIES")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(0, 3, 5, 10).forEach { count ->
                     ModeChip("$count", ApertureIcons.Star, state.ambientMovieCount == count, Modifier.weight(1f)) {
@@ -487,7 +489,7 @@ internal fun AmbientSettingsDialog(state: LauncherState) {
                     }
                 }
             }
-            SectionLabel("TV SHOW BACKGROUNDS")
+            SectionLabel("NUMBER OF TRENDING TV SHOWS")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(0, 3, 5, 10).forEach { count ->
                     ModeChip("$count", ApertureIcons.Play, state.ambientShowCount == count, Modifier.weight(1f)) {
@@ -495,7 +497,7 @@ internal fun AmbientSettingsDialog(state: LauncherState) {
                     }
                 }
             }
-            SectionLabel("CHANGE BACKGROUND EVERY")
+            SectionLabel("SHOW EACH BACKGROUND FOR")
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(10, 14, 30, 60).forEach { seconds ->
                     ModeChip(
@@ -506,9 +508,9 @@ internal fun AmbientSettingsDialog(state: LauncherState) {
         }
         // Music mode: what Aperture Ambient shows while music plays
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("MUSIC MODE")
+            AmbientSectionHeading("Music Mode")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ModeChip("Aperture", ApertureIcons.Note, state.musicStyle == "veil", Modifier.weight(1f)) { state.chooseMusicStyle("veil") }
+                ModeChip("Album Art", ApertureIcons.Note, state.musicStyle == "veil", Modifier.weight(1f)) { state.chooseMusicStyle("veil") }
                 ModeChip(
                     when {
                         state.visualizerAllowed -> "Visualizer"
@@ -543,6 +545,14 @@ internal fun AmbientSettingsDialog(state: LauncherState) {
                 first.requestFocus()
             }
         }
+    }
+}
+
+@Composable
+private fun AmbientSectionHeading(title: String) {
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(Aperture.Line))
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Aperture.Text)
     }
 }
 
