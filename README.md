@@ -94,16 +94,16 @@ adb shell dumpsys package dev.aperture.launcher | grep -E "READ_TV_LISTINGS|READ
 - An Android TV or Google TV, **Android 9 or newer**, controllable over ADB (developer options).
 - A computer (Windows, macOS or Linux) with JDK 17 and the Android SDK command-line tools. Gradle comes
   with the repo (`source/gradlew`).
-- **Your own free API keys** (the repo contains none, apart from Aperture's shared tracker apps):
+- **Your own free API keys** (the repo contains none, apart from the shared tracker apps below):
 
 | Key | Needed for | Where |
 |---|---|---|
 | TMDB API key | Artwork and title logos (**required**) | themoviedb.org → Settings → API |
-| Trakt / Simkl / MDBList / WeTrakr client ID | Not needed: Aperture's shared apps are built in. Optional, to use your own | trakt.tv/oauth/applications, simkl.com/settings/developer, mdblist.com/developer, wetrakr.com/profile/settings/api |
+| Trakt / Simkl / MDBList / WeTrakr client ID | Not needed: shared apps are built in (Simkl is Aperture's own; Trakt, MDBList and WeTrakr come from the original Veil project by trbrnt). Optional, to use your own | trakt.tv/oauth/applications, simkl.com/settings/developer, mdblist.com/developer, wetrakr.com/profile/settings/api |
 | NextDNS profile + API key | NextDNS blocking and the blocked counter (optional) | my.nextdns.io |
 
 Keys go in `source/keys.properties` (copy `keys.properties.example`), which git ignores. Continue
-Watching works out of the box through Aperture's shared tracker apps (`source/trakt.properties`,
+Watching works out of the box through the shared tracker apps (`source/trakt.properties`,
 `simkl.properties`, `mdblist.properties` and `wetrakr.properties`, public on purpose: TV sign-in apps have no secret). Your
 *account* is never put into the app: on the **Connect** screen you pick Trakt, Simkl, MDBList or WeTrakr and sign in
 on your phone by scanning a QR code (or typing a short code), like any TV app. One tracker is connected at a
