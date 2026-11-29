@@ -1,10 +1,6 @@
 # Your API keys and machine paths: never commit or share these
 keys.properties
 local.properties
-mdblist.properties
-simkl.properties
-trakt.properties
-wetrakr.properties
 .DS_Store
 
 # Build output
@@ -13,3 +9,4 @@ wetrakr.properties
 build/
 app/build/
 *.apk
+!downloads/Aperture.apk

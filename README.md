@@ -70,12 +70,18 @@ adb shell dumpsys package dev.aperture.launcher | grep -E "READ_TV_LISTINGS|READ
 ## What you get
 
 - **Home**: full-screen artwork of the show or film you're on, with its title logo and a slow pan and zoom.
-  The accent colour follows the artwork. Rows for **Continue watching** (from your **Trakt**, **Simkl**,
-  **MDBList** or **WeTrakr** account, your pick; opens the episode in **Nuvio** or **Stremio**, ready to stream) and your
-  **apps** (pin and reorder them). Clock and weather at the top.
+  The accent colour follows the artwork. Rows for **Continue watching** and your **apps** (pin and reorder them).
+  Continue Watching comes from the player you pick: **Nuvio Legacy** uses your **Trakt**, **Simkl**, **MDBList**
+  or **WeTrakr** account; **Nuvio + IPTV** uses its own Android TV Continue Watching entries; **Nuvio** and
+  **Nuvio Arc** use their own entries and also add not-yet-started next-up episodes from your connected tracker.
+  Opening an item starts it in that player. Clock and weather at the top.
 - **Privacy pill**: one switch for system-wide ad and tracker blocking via encrypted DNS (NextDNS if you
   have it, otherwise AdGuard DNS), with "pause for 15 minutes / 1 hour" for sites that break. With NextDNS
   it also shows how many trackers it blocked.
+- **Recent Apps and Button Mapping**: map any remote button to a Recent Apps popup or straight to an app.
+  Recent Apps lists installed apps you opened (system apps like Settings are hidden). Press **Down** on an app
+  to close it: this ends its background processes and removes it from the list.
+- **TV screensaver**: Aperture Ambient can be the TV's own screensaver, with a start time of 5, 10 or 15 minutes.
 - **Aperture Ambient** (screensaver): a slow slideshow of artwork. While music plays (Spotify etc.) it shows
   the album art with **synced lyrics** (word by word when available), or a full-screen **music visualizer**
   that picks out the kick, snare, hi-hats and vocals, locks onto the tempo and pulses on the beat.
@@ -105,8 +111,9 @@ time. To use your own Trakt app instead, pick **Use your own Trakt app** on the 
 enter its Client ID with the remote, or set `TRAKT_CLIENT_ID` in `keys.properties` (likewise
 `SIMKL_CLIENT_ID` / `MDBLIST_CLIENT_ID` / `WETRAKR_CLIENT_ID`).
 
-Which app opens your shows is chosen once in the Aperture menu (**Play shows with**: Nuvio or Stremio). Both
-open the exact episode, ready to pick a stream.
+Which app opens your shows is chosen once in the Aperture menu (**Play Shows with**: Nuvio + IPTV, Nuvio Legacy,
+Nuvio or Nuvio Arc). Nuvio + IPTV, Nuvio and Nuvio Arc need the `READ_TV_LISTINGS` permission from
+[Setup over ADB](#setup-over-adb) so Continue Watching can read what those apps publish.
 
 ## Permissions, and why
 
@@ -118,6 +125,9 @@ See [Setup over ADB](#setup-over-adb) for the commands and the [install guide](A
 | Notification access | Reads "now playing" (song, artist, cover) from media apps | Ignores the contents of your notifications |
 | Audio (RECORD_AUDIO) | The visualizer reads the TV's **output** loudness live | No microphone. Nothing is recorded, stored or sent |
 | Secure settings (WRITE_SECURE_SETTINGS) | Switches Private DNS, keeps the Home helper enabled, and selects Aperture Ambient as the screensaver | Nothing else |
+| TV listings (READ_TV_LISTINGS) | Reads the Continue Watching entries your Nuvio apps publish to Android TV | Reads only the selected player's entries |
+| Modify system settings (WRITE_SETTINGS) | Sets the TV screensaver timeout | Nothing else |
+| Kill background processes (KILL_BACKGROUND_PROCESSES) | Closes an app when you press Down on it in Recent Apps | Can't force-stop apps or touch anything else |
 | Internet | The services below | - |
 
 ## Privacy
@@ -140,7 +150,8 @@ See [Setup over ADB](#setup-over-adb) for the commands and the [install guide](A
 
 ## Updating
 
-Download the signed APK from [Aperture releases](https://github.com/dallasdondarrion/Aperture/releases) and install it over your existing Aperture installation.
+Aperture doesn't check for updates. To update, install a newer APK over the existing app (`adb install -r Aperture.apk`),
+either the one in `downloads/` or one you build yourself. Your settings, permissions and sign-ins stay as they are.
 
 ## Undo
 
@@ -170,7 +181,7 @@ Aperture is a fork of [Veil by trbrnt](https://github.com/trbrnt/Veil).
 - Lyrics from [LRCLIB](https://lrclib.net), weather from [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 - [Manrope](https://github.com/sharanda/manrope) font, under the SIL Open Font License 1.1
   ([`licenses/OFL-Manrope.txt`](licenses/OFL-Manrope.txt)).
-- NextDNS, Trakt, Simkl, MDBList, WeTrakr, TMDB, Spotify, Nuvio and Stremio are trademarks of their owners. Aperture isn't affiliated with any of them.
+- NextDNS, Trakt, Simkl, MDBList, WeTrakr, TMDB, Spotify and Nuvio are trademarks of their owners. Aperture isn't affiliated with any of them.
 
 ## License
 
