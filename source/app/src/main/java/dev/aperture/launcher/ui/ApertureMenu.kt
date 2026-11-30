@@ -469,14 +469,18 @@ internal fun AmbientSettingsDialog(state: LauncherState) {
         return
     }
     SettingsDialog("Screensaver Settings", state.toast, close) {
-        MenuButton(
-            icon = ApertureIcons.Play, title = "Start Now", subtitle = "Show " + state.screensaverChoiceName + " right away",
-            modifier = Modifier.focusRequester(first),
-            onClick = { close(); state.startScreensaverNow() },
-        )
+        val apertureSelected = state.screensaverChoice == "aperture"
+        if (apertureSelected) {
+            MenuButton(
+                icon = ApertureIcons.Play, title = "Start Now", subtitle = "Show Aperture Ambient right away",
+                modifier = Modifier.focusRequester(first),
+                onClick = { close(); state.startAmbient() },
+            )
+        }
         MenuButton(
             icon = ApertureIcons.Sparkle, title = "Screensaver: " + state.screensaverChoiceName,
-            subtitle = "Choose Aperture Ambient or another screensaver on this TV",
+            subtitle = if (apertureSelected) "Choose a screensaver" else "Selected for when the TV is idle",
+            modifier = if (apertureSelected) Modifier else Modifier.focusRequester(first),
             onClick = { picking = true },
         )
         run {
@@ -489,7 +493,7 @@ internal fun AmbientSettingsDialog(state: LauncherState) {
                 }
             }
         }
-        if (state.screensaverChoice == "aperture") {
+        if (apertureSelected) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 AmbientSectionHeading("Aperture Ambient: Movie & TV Artwork")
                 SectionLabel("TMDB TRENDING TITLES")

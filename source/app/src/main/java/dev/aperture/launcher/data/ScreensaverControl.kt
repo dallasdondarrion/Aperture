@@ -41,19 +41,6 @@ class ScreensaverControl(private val context: Context) {
             .sortedBy { it.second.lowercase() }
     }.getOrDefault(emptyList())
 
-    /**
-     * Starts whichever screensaver is selected right now, like the TV does when it goes idle.
-     * Uses SystemUI's own "start screensaver" activity; not every TV ships it, so this can fail.
-     */
-    fun startNow(): Boolean = runCatching {
-        context.startActivity(
-            android.content.Intent(android.content.Intent.ACTION_MAIN)
-                .setClassName("com.android.systemui", "com.android.systemui.Somnambulator")
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-        true
-    }.getOrDefault(false)
-
     /** Selects any screensaver by component, or null for the TV's default. */
     fun select(component: String?): Boolean = runCatching {
         Settings.Secure.putString(resolver, COMPONENTS, component)

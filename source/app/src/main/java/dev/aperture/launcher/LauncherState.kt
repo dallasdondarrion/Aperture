@@ -789,12 +789,6 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         else -> thirdPartyScreensavers.firstOrNull { it.first == c }?.second ?: "System default"
     }
 
-    /** Starts the selected screensaver now. Aperture's runs in the app; others go through the system. */
-    fun startScreensaverNow() {
-        if (screensaverChoice == "aperture") { startAmbient(); return }
-        if (!screensaver.startNow()) showToast("This TV can't start that screensaver from here")
-    }
-
     /** "aperture", "other" (nothing listed is selected), or the component of the chosen third-party screensaver. */
     @Suppress("UNUSED_EXPRESSION")
     val screensaverChoice: String get() {
