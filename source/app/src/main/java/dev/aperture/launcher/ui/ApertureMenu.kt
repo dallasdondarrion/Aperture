@@ -452,7 +452,7 @@ internal fun AmbientSettingsDialog(state: LauncherState) {
     LaunchedEffect(Unit) { state.refreshScreensavers() }
     if (picking) {
         val pickFirst = remember { FocusRequester() }
-        val choices = listOf("aperture" to "Aperture Ambient", "tv" to "TV's own") + state.thirdPartyScreensavers
+        val choices = listOf("aperture" to "Aperture Ambient") + state.thirdPartyScreensavers
         SettingsDialog("Choose Screensaver", state.toast, { picking = false }) {
             choices.forEachIndexed { i, (id, name) ->
                 MenuButton(
@@ -476,7 +476,7 @@ internal fun AmbientSettingsDialog(state: LauncherState) {
         )
         MenuButton(
             icon = ApertureIcons.Sparkle, title = "Screensaver: " + state.screensaverChoiceName,
-            subtitle = "Choose Aperture Ambient, the TV's own or another screensaver app",
+            subtitle = "Choose Aperture Ambient or another screensaver on this TV",
             onClick = { picking = true },
         )
         run {

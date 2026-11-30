@@ -786,8 +786,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     /** Name of the screensaver that is active now. */
     val screensaverChoiceName: String get() = when (val c = screensaverChoice) {
         "aperture" -> "Aperture Ambient"
-        "tv" -> "TV's own"
-        else -> thirdPartyScreensavers.firstOrNull { it.first == c }?.second ?: "TV's own"
+        else -> thirdPartyScreensavers.firstOrNull { it.first == c }?.second ?: "System default"
     }
 
     /** Starts the selected screensaver now. Aperture's runs in the app; others go through the system. */
@@ -796,29 +795,22 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         if (!screensaver.startNow()) showToast("This TV can't start that screensaver from here")
     }
 
-    /** "aperture", "tv" (the TV's own), or the component of the chosen third-party screensaver. */
+    /** "aperture", "other" (nothing listed is selected), or the component of the chosen third-party screensaver. */
     @Suppress("UNUSED_EXPRESSION")
     val screensaverChoice: String get() {
         screensaverTick
         if (screensaver.isAperture) return "aperture"
         val cur = screensaver.current?.split(',')?.map { it.trim() }.orEmpty()
-        return thirdPartyScreensavers.firstOrNull { it.first in cur }?.first ?: "tv"
+        return thirdPartyScreensavers.firstOrNull { it.first in cur }?.first ?: "other"
     }
 
-    /** [choice] is "aperture", "tv", or a third-party component. */
+    /** [choice] is "aperture" or a third-party component. */
     fun chooseScreensaver(choice: String) {
         if (!screensaver.canChooseScreensaver) {
             showToast("Needs a one-time permission over adb (WRITE_SECURE_SETTINGS)"); return
         }
         if (choice == screensaverChoice) return
-        // Remember the TV's own setting the first time we move away from it.
-        if (screensaverChoice == "tv") prefs.edit().putString("screensaver_previous", screensaver.current ?: "").apply()
-        val target = when (choice) {
-            "aperture" -> null
-            "tv" -> prefs.getString("screensaver_previous", null)?.takeIf { it.isNotBlank() }
-            else -> choice
-        }
-        val ok = if (choice == "aperture") screensaver.setAperture(true, null) else screensaver.select(target)
+        val ok = if (choice == "aperture") screensaver.setAperture(true, null) else screensaver.select(choice)
         if (!ok) showToast("Couldn't change the TV's screensaver")
         screensaverTick++
     }
