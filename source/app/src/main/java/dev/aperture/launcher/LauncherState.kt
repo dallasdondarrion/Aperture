@@ -777,7 +777,24 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     val screensaverMinutes: Int? get() { screensaverTick; return screensaver.timeoutMinutes }
 
     /** Installed third-party screensavers (component to name). */
-    val thirdPartyScreensavers: List<Pair<String, String>> by lazy { screensaver.thirdParty() }
+    var thirdPartyScreensavers by mutableStateOf(screensaver.thirdParty())
+        private set
+
+    /** Re-reads the installed screensavers (call when the settings page opens so new installs show up). */
+    fun refreshScreensavers() { thirdPartyScreensavers = screensaver.thirdParty() }
+
+    /** Name of the screensaver that is active now. */
+    val screensaverChoiceName: String get() = when (val c = screensaverChoice) {
+        "aperture" -> "Aperture Ambient"
+        "tv" -> "TV's own"
+        else -> thirdPartyScreensavers.firstOrNull { it.first == c }?.second ?: "TV's own"
+    }
+
+    /** Starts the selected screensaver now. Aperture's runs in the app; others go through the system. */
+    fun startScreensaverNow() {
+        if (screensaverChoice == "aperture") { startAmbient(); return }
+        if (!screensaver.startNow()) showToast("This TV can't start that screensaver from here")
+    }
 
     /** "aperture", "tv" (the TV's own), or the component of the chosen third-party screensaver. */
     @Suppress("UNUSED_EXPRESSION")

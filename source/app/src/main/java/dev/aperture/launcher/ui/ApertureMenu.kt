@@ -448,26 +448,37 @@ internal fun AmbientSettingsDialog(state: LauncherState) {
     val first = remember { FocusRequester() }
     val vizButton = remember { FocusRequester() }
     val close = { closeSettingsPage(state, "ambient") }
+    var picking by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { state.refreshScreensavers() }
+    if (picking) {
+        val pickFirst = remember { FocusRequester() }
+        val choices = listOf("aperture" to "Aperture Ambient", "tv" to "TV's own") + state.thirdPartyScreensavers
+        SettingsDialog("Choose Screensaver", state.toast, { picking = false }) {
+            choices.forEachIndexed { i, (id, name) ->
+                MenuButton(
+                    icon = ApertureIcons.Sparkle,
+                    title = name,
+                    subtitle = if (state.screensaverChoice == id) "Selected" else "Use as the TV's screensaver",
+                    modifier = if (i == 0) Modifier.focusRequester(pickFirst) else Modifier,
+                    onClick = { state.chooseScreensaver(id); picking = false },
+                )
+            }
+            MenuButton(icon = ApertureIcons.Unpin, title = "Back", subtitle = "Keep the current screensaver", onClick = { picking = false })
+            LaunchedEffect(Unit) { pickFirst.requestFocus() }
+        }
+        return
+    }
     SettingsDialog("Screensaver Settings", state.toast, close) {
         MenuButton(
-            icon = ApertureIcons.Play, title = "Start Now", subtitle = "Show Aperture Ambient right away",
+            icon = ApertureIcons.Play, title = "Start Now", subtitle = "Show " + state.screensaverChoiceName + " right away",
             modifier = Modifier.focusRequester(first),
-            onClick = { close(); state.startAmbient() },
+            onClick = { close(); state.startScreensaverNow() },
         )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SectionLabel("SCREENSAVER")
-            val choices = listOf("aperture" to "Aperture Ambient", "tv" to "TV's own") + state.thirdPartyScreensavers
-            choices.chunked(2).forEach { rowChoices ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rowChoices.forEach { (id, name) ->
-                        ModeChip(name, ApertureIcons.Sparkle, state.screensaverChoice == id, Modifier.weight(1f)) {
-                            state.chooseScreensaver(id)
-                        }
-                    }
-                    if (rowChoices.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
+        MenuButton(
+            icon = ApertureIcons.Sparkle, title = "Screensaver: " + state.screensaverChoiceName,
+            subtitle = "Choose Aperture Ambient, the TV's own or another screensaver app",
+            onClick = { picking = true },
+        )
         run {
             SectionLabel("START SCREENSAVER AFTER INACTIVITY")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -478,39 +489,41 @@ internal fun AmbientSettingsDialog(state: LauncherState) {
                 }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            AmbientSectionHeading("Aperture Ambient: Movie & TV Artwork")
-            SectionLabel("TMDB TRENDING TITLES")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ModeChip("Today", ApertureIcons.Sparkle, state.ambientTrendingWindow == "day", Modifier.weight(1f)) {
-                    state.chooseAmbientTrendingWindow("day")
-                }
-                ModeChip("This Week", ApertureIcons.Sparkle, state.ambientTrendingWindow == "week", Modifier.weight(1f)) {
-                    state.chooseAmbientTrendingWindow("week")
-                }
-            }
-            SectionLabel("NUMBER OF TRENDING MOVIES")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0, 3, 5, 10).forEach { count ->
-                    ModeChip("$count", ApertureIcons.Star, state.ambientMovieCount == count, Modifier.weight(1f)) {
-                        state.chooseAmbientMovieCount(count)
+        if (state.screensaverChoice == "aperture") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AmbientSectionHeading("Aperture Ambient: Movie & TV Artwork")
+                SectionLabel("TMDB TRENDING TITLES")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ModeChip("Today", ApertureIcons.Sparkle, state.ambientTrendingWindow == "day", Modifier.weight(1f)) {
+                        state.chooseAmbientTrendingWindow("day")
+                    }
+                    ModeChip("This Week", ApertureIcons.Sparkle, state.ambientTrendingWindow == "week", Modifier.weight(1f)) {
+                        state.chooseAmbientTrendingWindow("week")
                     }
                 }
-            }
-            SectionLabel("NUMBER OF TRENDING TV SHOWS")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0, 3, 5, 10).forEach { count ->
-                    ModeChip("$count", ApertureIcons.Play, state.ambientShowCount == count, Modifier.weight(1f)) {
-                        state.chooseAmbientShowCount(count)
+                SectionLabel("NUMBER OF TRENDING MOVIES")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0, 3, 5, 10).forEach { count ->
+                        ModeChip("$count", ApertureIcons.Star, state.ambientMovieCount == count, Modifier.weight(1f)) {
+                            state.chooseAmbientMovieCount(count)
+                        }
                     }
                 }
-            }
-            SectionLabel("SHOW EACH BACKGROUND FOR")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(10, 14, 30, 60).forEach { seconds ->
-                    ModeChip(
-                        "${seconds}s", ApertureIcons.Timer, state.ambientSwitchSeconds == seconds, Modifier.weight(1f),
-                    ) { state.chooseAmbientSwitchSeconds(seconds) }
+                SectionLabel("NUMBER OF TRENDING TV SHOWS")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0, 3, 5, 10).forEach { count ->
+                        ModeChip("$count", ApertureIcons.Play, state.ambientShowCount == count, Modifier.weight(1f)) {
+                            state.chooseAmbientShowCount(count)
+                        }
+                    }
+                }
+                SectionLabel("SHOW EACH BACKGROUND FOR")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(10, 14, 30, 60).forEach { seconds ->
+                        ModeChip(
+                            "${seconds}s", ApertureIcons.Timer, state.ambientSwitchSeconds == seconds, Modifier.weight(1f),
+                        ) { state.chooseAmbientSwitchSeconds(seconds) }
+                    }
                 }
             }
         }

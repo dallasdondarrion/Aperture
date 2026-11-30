@@ -28,14 +28,31 @@ class ScreensaverControl(private val context: Context) {
     /** Other installed screensaver apps (not Aperture): component "package/class" to its display name. */
     fun thirdParty(): List<Pair<String, String>> = runCatching {
         val pm = context.packageManager
+        // Other launchers (they only carry a screensaver as a side feature) are left out of the list.
+        val launchers = pm.queryIntentActivities(
+            android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0,
+        ).map { it.activityInfo.packageName }.toSet()
         pm.queryIntentServices(android.content.Intent("android.service.dreams.DreamService"), 0)
-            .filter { it.serviceInfo.packageName != context.packageName }
+            .filter { it.serviceInfo.packageName != context.packageName && it.serviceInfo.packageName !in launchers }
             .map {
                 ComponentName(it.serviceInfo.packageName, it.serviceInfo.name).flattenToString() to
                     it.loadLabel(pm).toString()
             }
             .sortedBy { it.second.lowercase() }
     }.getOrDefault(emptyList())
+
+    /**
+     * Starts whichever screensaver is selected right now, like the TV does when it goes idle.
+     * Uses SystemUI's own "start screensaver" activity; not every TV ships it, so this can fail.
+     */
+    fun startNow(): Boolean = runCatching {
+        context.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_MAIN)
+                .setClassName("com.android.systemui", "com.android.systemui.Somnambulator")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    }.getOrDefault(false)
 
     /** Selects any screensaver by component, or null for the TV's default. */
     fun select(component: String?): Boolean = runCatching {
