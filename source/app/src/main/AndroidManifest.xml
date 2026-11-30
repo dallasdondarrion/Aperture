@@ -23,6 +23,10 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <queries>
+        <!-- Other screensaver apps (like Aerial Views) that can be picked in Screensaver Settings. -->
+        <intent>
+            <action android:name="android.service.dreams.DreamService" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LEANBACK_LAUNCHER" />

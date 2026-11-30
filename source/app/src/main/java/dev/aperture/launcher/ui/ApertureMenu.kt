@@ -254,8 +254,8 @@ private fun AperturePanel(state: LauncherState, firstItem: FocusRequester) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel("APPEARANCE & ARTWORK")
             MenuButton(
-                icon = ApertureIcons.Sparkle, title = "Aperture Ambient",
-                subtitle = "Screensaver, backgrounds & music mode",
+                icon = ApertureIcons.Sparkle, title = "Screensaver Settings",
+                subtitle = "Pick a screensaver, plus Aperture Ambient backgrounds & music mode",
                 modifier = Modifier.focusRequester(ambientButton),
                 onClick = { state.settingsPage = LauncherState.SettingsPage.AMBIENT },
             )
@@ -448,19 +448,27 @@ internal fun AmbientSettingsDialog(state: LauncherState) {
     val first = remember { FocusRequester() }
     val vizButton = remember { FocusRequester() }
     val close = { closeSettingsPage(state, "ambient") }
-    SettingsDialog("Aperture Ambient", state.toast, close) {
+    SettingsDialog("Screensaver Settings", state.toast, close) {
         MenuButton(
             icon = ApertureIcons.Play, title = "Start Now", subtitle = "Show Aperture Ambient right away",
             modifier = Modifier.focusRequester(first),
             onClick = { close(); state.startAmbient() },
         )
-        MenuButton(
-            icon = ApertureIcons.Sparkle,
-            title = "TV Screensaver: " + if (state.screensaverIsAperture) "Aperture Ambient" else "TV's own",
-            subtitle = "Aperture Ambient as the screensaver in any app. Off puts the TV's own screensaver back",
-            onClick = state::toggleScreensaver,
-        )
-        if (state.screensaverIsAperture) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionLabel("SCREENSAVER")
+            val choices = listOf("aperture" to "Aperture Ambient", "tv" to "TV's own") + state.thirdPartyScreensavers
+            choices.chunked(2).forEach { rowChoices ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowChoices.forEach { (id, name) ->
+                        ModeChip(name, ApertureIcons.Sparkle, state.screensaverChoice == id, Modifier.weight(1f)) {
+                            state.chooseScreensaver(id)
+                        }
+                    }
+                    if (rowChoices.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        run {
             SectionLabel("START SCREENSAVER AFTER INACTIVITY")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(5, 10, 15).forEach { minutes ->
@@ -471,7 +479,7 @@ internal fun AmbientSettingsDialog(state: LauncherState) {
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            AmbientSectionHeading("Movie & TV Artwork")
+            AmbientSectionHeading("Aperture Ambient: Movie & TV Artwork")
             SectionLabel("TMDB TRENDING TITLES")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ModeChip("Today", ApertureIcons.Sparkle, state.ambientTrendingWindow == "day", Modifier.weight(1f)) {

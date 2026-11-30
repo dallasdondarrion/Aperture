@@ -25,6 +25,23 @@ class ScreensaverControl(private val context: Context) {
 
     val isAperture: Boolean get() = current?.split(',')?.any { it.trim() == apertureDream } == true
 
+    /** Other installed screensaver apps (not Aperture): component "package/class" to its display name. */
+    fun thirdParty(): List<Pair<String, String>> = runCatching {
+        val pm = context.packageManager
+        pm.queryIntentServices(android.content.Intent("android.service.dreams.DreamService"), 0)
+            .filter { it.serviceInfo.packageName != context.packageName }
+            .map {
+                ComponentName(it.serviceInfo.packageName, it.serviceInfo.name).flattenToString() to
+                    it.loadLabel(pm).toString()
+            }
+            .sortedBy { it.second.lowercase() }
+    }.getOrDefault(emptyList())
+
+    /** Selects any screensaver by component, or null for the TV's default. */
+    fun select(component: String?): Boolean = runCatching {
+        Settings.Secure.putString(resolver, COMPONENTS, component)
+    }.getOrDefault(false)
+
     /** Makes Aperture Ambient the screensaver, or puts [previous] (null = the TV's default) back. */
     fun setAperture(on: Boolean, previous: String?): Boolean = runCatching {
         Settings.Secure.putString(resolver, COMPONENTS, if (on) apertureDream else previous)
