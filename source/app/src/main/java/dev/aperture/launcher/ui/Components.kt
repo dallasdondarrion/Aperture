@@ -205,12 +205,12 @@ fun TopBar(state: LauncherState, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            var privacyFocused by remember { mutableStateOf(false) }
-            // Same short delay as the Aperture menu, so passing over the pill doesn't flash the panel.
-            LaunchedEffect(privacyFocused) {
-                if (privacyFocused) { delay(200); state.onPrivacyFocus(true) } else state.onPrivacyFocus(false)
+            androidx.activity.compose.BackHandler(enabled = state.privacyPanelOpen) {
+                state.updatePrivacyPanel(false)
             }
-            PrivacyPill(state, Modifier.onFocusChanged { privacyFocused = it.isFocused })
+            PrivacyPill(state, Modifier.onFocusChanged {
+                if (!it.isFocused) state.updatePrivacyPanel(false)
+            })
             Surface(
                 onClick = { Sfx.select(); state.openSettings() },
                 modifier = Modifier.size(30.dp).focusSound(1.12f),
@@ -224,16 +224,16 @@ fun TopBar(state: LauncherState, modifier: Modifier = Modifier) {
                 Icon(ApertureIcons.Gear, contentDescription = "Settings", modifier = Modifier.size(13.dp).align(Alignment.Center))
             }
         }
-        // Details panel that drops down under the privacy pill while it is focused. It overflows the
+        // Details panel that drops down under the privacy pill when it is selected. It overflows the
         // bar's bounds on purpose; callers give the top bar a zIndex so it draws above the page.
         Box(
             Modifier.align(Alignment.TopEnd).offset(y = 42.dp)
                 .wrapContentSize(Alignment.TopEnd, unbounded = true),
         ) {
-            // Built once and kept (invisible) while on Home, so focusing the pill only fades it in; it used
+            // Built once and kept (invisible) while on Home, so opening the panel only fades it in; it used
             // to be built from scratch on every open, which froze a few frames. It has nothing focusable.
             if (state.dnsAvailable) {
-                val open = state.privacyFocused
+                val open = state.privacyPanelOpen
                 val shown by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 200 else 120), label = "privacy-panel")
                 Box(
                     Modifier.graphicsLayer {
@@ -455,7 +455,9 @@ private fun PrivacyPill(state: LauncherState, modifier: Modifier = Modifier) {
         else -> "Ad blocking off"
     }
     Pill(
-        onClick = state::toggleDns, onLongClick = { state.privacySheet = true },
+        onClick = {
+            if (state.privacyPanelOpen) state.toggleDns() else state.updatePrivacyPanel(true)
+        }, onLongClick = { state.privacySheet = true },
         modifier = modifier, padding = PaddingValues(start = 8.dp, end = 11.dp, top = 5.dp, bottom = 5.dp), soundPitch = 1.12f,
     ) {
         val focusedInk = LocalContentColor.current == Aperture.Ink

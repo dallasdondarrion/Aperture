@@ -134,7 +134,7 @@ fun HomeScreen(state: LauncherState) {
     // bar alone; full menus (hold menus, pickers) fade it too.
     val dialogOpen = state.sheet != null || state.privacySheet || state.musicSheet || state.watchSheet != null ||
         state.settingsPage != null || state.weatherPicker || state.vizSettingsOpen
-    val panelOpen = state.apertureMenuOpen || (state.privacyFocused && state.dnsAvailable)
+    val panelOpen = state.apertureMenuOpen || (state.privacyPanelOpen && state.dnsAvailable)
     // Read only at draw time (graphicsLayer blocks): reading these during composition rebuilt the whole of
     // Home on every frame of the 0.26 s animation whenever a menu opened or closed.
     val frosted = dialogOpen || panelOpen

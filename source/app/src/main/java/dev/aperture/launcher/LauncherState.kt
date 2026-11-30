@@ -153,8 +153,8 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         private set
     var weather by mutableStateOf<Weather.Now?>(null)
         private set
-    /** True while the privacy pill is focused, which shows the details panel under it. */
-    var privacyFocused by mutableStateOf(false)
+    /** True while the DNS details panel is open. */
+    var privacyPanelOpen by mutableStateOf(false)
         private set
     var dnsDetails by mutableStateOf<NextDnsStats.Details?>(null)
         private set
@@ -162,9 +162,9 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     val usesNextDns: Boolean get() = NextDnsStats.enabled
     private var lastDetails = 0L
 
-    fun onPrivacyFocus(focused: Boolean) {
-        privacyFocused = focused
-        if (!focused || !NextDnsStats.enabled) return
+    fun updatePrivacyPanel(open: Boolean) {
+        privacyPanelOpen = open
+        if (!open || !NextDnsStats.enabled) return
         val now = System.currentTimeMillis()
         if (now - lastDetails < 60_000) return
         lastDetails = now
@@ -557,7 +557,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
                 dnsResumeAt = dns.resumeAt
                 dnsBusy = false
                 lastDetails = 0
-                if (privacyFocused) onPrivacyFocus(true)
+                if (privacyPanelOpen) updatePrivacyPanel(true)
             }
         }
     }
