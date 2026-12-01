@@ -7,6 +7,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.key
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
@@ -220,6 +225,32 @@ private fun Backdrop(url: String?, paused: Boolean = false) {
     }
 }
 
+@Composable
+internal fun ScrollingOverview(text: String) {
+    key(text) {
+        val scroll = rememberScrollState()
+        val density = LocalDensity.current
+        val maxHeight = with(density) { 46.sp.toDp() }
+        val pixelsPerSecond = with(density) { 10.dp.toPx() }
+        val distance = scroll.maxValue
+        LaunchedEffect(distance, pixelsPerSecond) {
+            if (distance <= 0 || distance == Int.MAX_VALUE) return@LaunchedEffect
+            val duration = (1000f * distance / pixelsPerSecond).toInt().coerceAtLeast(2500)
+            val pauseMillis = 4000L
+            while (true) {
+                delay(pauseMillis)
+                scroll.animateScrollTo(distance, tween(duration, easing = LinearEasing))
+                delay(pauseMillis)
+                scroll.animateScrollTo(0, tween(duration, easing = LinearEasing))
+            }
+        }
+        Text(
+            text, modifier = Modifier.heightIn(max = maxHeight).verticalScroll(scroll, enabled = false),
+            fontSize = 11.sp, lineHeight = 15.sp, color = Aperture.Text.copy(alpha = 0.78f),
+        )
+    }
+}
+
 /**
  * The hero text glides in with each new show: the old text fades out quickly, the new text fades in and
  * rises slightly, timed to land with the backdrop crossfade.
@@ -269,7 +300,7 @@ private fun HeroBody(hero: WatchItem?, state: LauncherState) {
         Text(hero.heroLine, fontSize = 14.sp, color = Aperture.Text.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (hero.isTrending) {
             hero.overview?.let {
-                Text(it, fontSize = 11.sp, lineHeight = 15.sp, color = Aperture.Text.copy(alpha = 0.78f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                ScrollingOverview(it)
             }
         }
         // "done by": when you'd finish if you started now (refreshes every minute).

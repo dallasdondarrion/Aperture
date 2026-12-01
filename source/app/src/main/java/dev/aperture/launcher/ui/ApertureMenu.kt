@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -523,7 +524,7 @@ internal fun AmbientSettingsDialog(state: LauncherState) {
                 }
                 SectionLabel("SHOW EACH BACKGROUND FOR")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(10, 14, 30, 60).forEach { seconds ->
+                    LauncherState.backgroundDurations.forEach { seconds ->
                         ModeChip(
                             "${seconds}s", ApertureIcons.Timer, state.ambientSwitchSeconds == seconds, Modifier.weight(1f),
                         ) { state.chooseAmbientSwitchSeconds(seconds) }
@@ -593,9 +594,10 @@ internal fun MenuButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    var focused by remember { mutableStateOf(false) }
     Surface(
         onClick = { Sfx.select(); onClick() },
-        modifier = modifier.fillMaxWidth().focusSound(1.12f),
+        modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.focusSound(1.12f),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.White.copy(alpha = 0.06f), contentColor = Aperture.Text,
@@ -615,7 +617,7 @@ internal fun MenuButton(
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, fontSize = 9.sp, color = dimColor(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, modifier = if (focused) Modifier.basicMarquee(initialDelayMillis = 1500) else Modifier, fontSize = 9.sp, color = dimColor(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -750,9 +752,10 @@ fun WeatherPicker(state: LauncherState) {
 
 @Composable
 private fun PickerRow(title: String, subtitle: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     Surface(
         onClick = { Sfx.select(); onClick() },
-        modifier = Modifier.fillMaxWidth().focusSound(1.12f),
+        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.focusSound(1.12f),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent, contentColor = Aperture.Text,
@@ -765,7 +768,7 @@ private fun PickerRow(title: String, subtitle: String, onClick: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Spacer(Modifier.width(6.dp))
-            Text(subtitle, fontSize = 9.5.sp, color = dimColor(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, modifier = if (focused) Modifier.basicMarquee(initialDelayMillis = 1500) else Modifier, fontSize = 9.5.sp, color = dimColor(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

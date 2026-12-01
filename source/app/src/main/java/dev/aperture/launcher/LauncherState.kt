@@ -733,7 +733,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         private set
     var ambientShowCount by mutableStateOf(prefs.getInt("ambient_show_count", 5).coerceIn(0, 10))
         private set
-    var ambientSwitchSeconds by mutableStateOf(prefs.getInt("ambient_switch_seconds", 14).coerceIn(5, 120))
+    var ambientSwitchSeconds by mutableStateOf(backgroundDuration(prefs.getInt("ambient_switch_seconds", 30)))
         private set
 
     fun chooseAmbientTrendingWindow(window: String) {
@@ -757,7 +757,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     }
 
     fun chooseAmbientSwitchSeconds(seconds: Int) {
-        val selected = seconds.coerceIn(5, 120)
+        val selected = backgroundDuration(seconds)
         if (selected == ambientSwitchSeconds) return
         ambientSwitchSeconds = selected
         prefs.edit().putInt("ambient_switch_seconds", selected).apply()
@@ -1175,6 +1175,11 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     }
 
     companion object {
+        internal val backgroundDurations = listOf(30, 60, 90, 180)
+
+        internal fun backgroundDuration(seconds: Int): Int =
+            seconds.takeIf { it in backgroundDurations } ?: backgroundDurations.first()
+
         const val NUVIO_IPTV_PKG = "com.nuvio.livetv"
         const val NUVIO_LEGACY_PKG = "space.nuvio.nativelegacy"
         const val NUVIO_ACTIVITY = "com.nuvio.tv.MainActivity"

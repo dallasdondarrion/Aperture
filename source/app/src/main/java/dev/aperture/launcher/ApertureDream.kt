@@ -123,7 +123,7 @@ class ApertureDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
             trendingWindow = remember { ctx.getSharedPreferences("veil", MODE_PRIVATE).getString("ambient_trending_window", "day") ?: "day" },
             trendingMovieCount = remember { ctx.getSharedPreferences("veil", MODE_PRIVATE).getInt("ambient_movie_count", 5).coerceIn(0, 10) },
             trendingShowCount = remember { ctx.getSharedPreferences("veil", MODE_PRIVATE).getInt("ambient_show_count", 5).coerceIn(0, 10) },
-            slideIntervalSeconds = remember { ctx.getSharedPreferences("veil", MODE_PRIVATE).getInt("ambient_switch_seconds", 14).coerceIn(5, 120) },
+            slideIntervalSeconds = remember { LauncherState.backgroundDuration(ctx.getSharedPreferences("veil", MODE_PRIVATE).getInt("ambient_switch_seconds", 30)) },
             visualizer = remember {
                 ctx.getSharedPreferences("veil", MODE_PRIVATE).getString("music_style", "veil") == "viz" &&
                     dev.aperture.launcher.viz.VizSettings.supported(ctx) &&

@@ -107,7 +107,7 @@ fun AmbientScreen(
     trendingWindow: String = "day",
     trendingMovieCount: Int = 5,
     trendingShowCount: Int = 5,
-    slideIntervalSeconds: Int = 14,
+    slideIntervalSeconds: Int = 30,
 ) {
     val season = if (seasonal) currentSeason() else Season.NONE
     val sunday = java.time.LocalDate.now().dayOfWeek == java.time.DayOfWeek.SUNDAY
@@ -428,9 +428,9 @@ private fun clock(ms: Long): String {
 private fun ArtworkFace(items: List<WatchItem>, slideIntervalSeconds: Int) {
     val withArt = remember(items) { items.filter { it.backdrop != null } }
     var index by remember(withArt) { mutableIntStateOf(0) }
-    LaunchedEffect(withArt) {
+    LaunchedEffect(withArt, slideIntervalSeconds) {
         while (withArt.size > 1) {
-            delay(slideIntervalSeconds.coerceIn(5, 120) * 1_000L)
+            delay(slideIntervalSeconds * 1_000L)
             index = (index + 1) % withArt.size
         }
     }
@@ -474,7 +474,7 @@ private fun ArtworkFace(items: List<WatchItem>, slideIntervalSeconds: Int) {
                     Text(it.heroLine, fontSize = 14.sp, color = Aperture.Text.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (it.isTrending) {
                         it.overview?.let { overview ->
-                            Text(overview, fontSize = 11.sp, lineHeight = 15.sp, color = Aperture.Text.copy(alpha = 0.78f), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            ScrollingOverview(overview)
                         }
                     }
                 }
