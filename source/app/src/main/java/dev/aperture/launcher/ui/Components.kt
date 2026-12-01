@@ -212,7 +212,7 @@ fun TopBar(state: LauncherState, modifier: Modifier = Modifier) {
                 if (!it.isFocused) state.updatePrivacyPanel(false)
             })
             Surface(
-                onClick = { Sfx.select(); state.openSettings() },
+                onClick = { Sfx.select(); state.openFlyout() },
                 modifier = Modifier.size(30.dp).focusSound(1.12f),
                 shape = ClickableSurfaceDefaults.shape(CircleShape),
                 colors = ClickableSurfaceDefaults.colors(

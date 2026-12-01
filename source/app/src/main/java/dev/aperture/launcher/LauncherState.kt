@@ -293,6 +293,20 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
 
     fun closeAppSwitcher() { appSwitcherOpen = false }
 
+    /** Opens the settings flyout over the current screen; without the Home helper, opens the TV's settings instead. */
+    fun openFlyout() {
+        if (!HomeButtonService.showFlyoutFromApp()) openSettings()
+    }
+
+    /** Opens one of Aperture's own pages when the settings flyout asks for it. */
+    fun openPage(page: String?) {
+        onHomePressed()
+        when (page) {
+            "screensaver" -> settingsPage = SettingsPage.AMBIENT
+            "aperture" -> { apertureMenuOpen = true; apertureMenuFocusTick++ }
+        }
+    }
+
     fun closeButtonMapping() {
         cancelButtonMappingCapture()
         buttonMappingOpen = false
@@ -306,7 +320,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
                 val item = array.optJSONObject(i) ?: return@mapNotNull null
                 val key = item.optInt("key", KeyEvent.KEYCODE_UNKNOWN)
                 val target = item.optString("target").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                if (key == KeyEvent.KEYCODE_UNKNOWN || (target != "switcher" && !target.startsWith("app:"))) null
+                if (key == KeyEvent.KEYCODE_UNKNOWN || (target != "switcher" && target != "settings" && !target.startsWith("app:"))) null
                 else ButtonMapping(key, target)
             }
         }.getOrDefault(emptyList())
@@ -354,6 +368,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
 
     fun mappingTargetLabel(target: String): String = when {
         target == "switcher" -> "Recent apps"
+        target == "settings" -> "Settings panel"
         target.startsWith("app:") -> apps.firstOrNull { it.pkg == target.removePrefix("app:") }?.label
             ?: target.removePrefix("app:")
         else -> target
@@ -878,6 +893,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         if (down) buttonMappings.firstOrNull { it.keyCode == keyCode }?.let { mapping ->
             when {
                 mapping.target == "switcher" -> openAppSwitcher()
+                mapping.target == "settings" -> openFlyout()
                 mapping.target.startsWith("app:") -> apps.firstOrNull { it.pkg == mapping.target.removePrefix("app:") }?.let(::launch)
             }
             return true

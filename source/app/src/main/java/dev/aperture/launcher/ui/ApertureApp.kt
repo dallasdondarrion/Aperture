@@ -253,7 +253,7 @@ private fun ButtonMappingDialog(state: LauncherState) {
         ) {
             Text("Button Mapping", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Aperture.Text)
             Text(
-                "Assign a remote shortcut to Recent Apps or any installed app. The Home helper must be enabled for mappings to work outside Aperture.",
+                "Assign a remote shortcut to Recent Apps, the Settings Panel or any installed app. The Home helper must be enabled for mappings to work outside Aperture.",
                 fontSize = 12.sp, color = Aperture.Text.copy(alpha = 0.72f), modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
             )
             when {
@@ -265,6 +265,10 @@ private fun ButtonMappingDialog(state: LauncherState) {
                     MenuButton(
                         icon = ApertureIcons.Grid, title = "Recent Apps", subtitle = "Open Aperture’s recent apps row",
                         onClick = { state.completeButtonMapping("switcher") },
+                    )
+                    MenuButton(
+                        icon = ApertureIcons.Gear, title = "Settings Panel", subtitle = "Open Aperture’s settings flyout in the top right, over any app",
+                        onClick = { state.completeButtonMapping("settings") },
                     )
                     Text("INSTALLED APPS", fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = Aperture.Text.copy(alpha = 0.55f), modifier = Modifier.padding(top = 12.dp, bottom = 5.dp))
                     state.apps.forEach { app ->

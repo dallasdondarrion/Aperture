@@ -24,6 +24,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_SHOW_APP_SWITCHER = "dev.aperture.launcher.SHOW_APP_SWITCHER"
         const val EXTRA_CAPTURED_BUTTON = "dev.aperture.launcher.CAPTURED_BUTTON"
+        /** Opens one of Aperture's own pages ("aperture" menu or "screensaver" settings), from the settings flyout. */
+        const val EXTRA_OPEN_PAGE = "dev.aperture.launcher.OPEN_PAGE"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,8 +46,9 @@ class MainActivity : ComponentActivity() {
         }
         if (intent.hasExtra(EXTRA_CAPTURED_BUTTON)) state.receiveCapturedButton(intent.getIntExtra(EXTRA_CAPTURED_BUTTON, KeyEvent.KEYCODE_UNKNOWN))
         else if (intent.getBooleanExtra(EXTRA_SHOW_APP_SWITCHER, false)) state.openAppSwitcher()
+        else if (intent.hasExtra(EXTRA_OPEN_PAGE)) state.openPage(intent.getStringExtra(EXTRA_OPEN_PAGE))
         // Fresh start right after the TV boots: play the intro.
-        if (!intent.hasExtra(EXTRA_CAPTURED_BUTTON) && !intent.getBooleanExtra(EXTRA_SHOW_APP_SWITCHER, false) && android.os.SystemClock.elapsedRealtime() < 10 * 60_000L) state.playIntro()
+        if (!intent.hasExtra(EXTRA_CAPTURED_BUTTON) && !intent.hasExtra(EXTRA_OPEN_PAGE) && !intent.getBooleanExtra(EXTRA_SHOW_APP_SWITCHER, false) && android.os.SystemClock.elapsedRealtime() < 10 * 60_000L) state.playIntro()
         registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON)
         })
@@ -119,6 +122,7 @@ class MainActivity : ComponentActivity() {
         when {
             intent.hasExtra(EXTRA_CAPTURED_BUTTON) -> state.receiveCapturedButton(intent.getIntExtra(EXTRA_CAPTURED_BUTTON, KeyEvent.KEYCODE_UNKNOWN))
             intent.getBooleanExtra(EXTRA_SHOW_APP_SWITCHER, false) -> state.openAppSwitcher()
+            intent.hasExtra(EXTRA_OPEN_PAGE) -> state.openPage(intent.getStringExtra(EXTRA_OPEN_PAGE))
             else -> state.onHomePressed()
         }
         checkFocusOnWindowFocus = true
@@ -142,7 +146,7 @@ class MainActivity : ComponentActivity() {
         checkFocusOnWindowFocus = false
         lifecycleScope.launch {
             delay(80)
-            if (state.wordmarkFocused) state.focusHome()
+            if (state.wordmarkFocused && !state.apertureMenuOpen) state.focusHome()
         }
     }
 }

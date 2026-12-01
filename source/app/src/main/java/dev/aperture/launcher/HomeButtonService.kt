@@ -38,6 +38,7 @@ class HomeButtonService : AccessibilityService() {
     private var recentOverlayPackages: List<String> = emptyList()
     private var recentOverlayTiles: List<View> = emptyList()
     private var recentOverlaySelected = 0
+    private val flyout by lazy { SettingsFlyout(this) { goHome() } }
 
     /** True while the last real screen to come to the front was the TV's own home screen (or another launcher). */
     private var stockHomeInFront = false
@@ -55,6 +56,7 @@ class HomeButtonService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = this
         runCatching {
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_ON)
@@ -73,6 +75,7 @@ class HomeButtonService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (recentAppsOverlay != null) return handleRecentOverlayKey(event)
+        if (flyout.isShowing) return handleFlyoutKey(event)
         val prefs = getSharedPreferences("veil", MODE_PRIVATE)
         // Consume the capture press so TV shortcuts (such as YouTube) cannot open their default app/store page.
         if (prefs.getBoolean("button_mapping_capture", false)) {
@@ -121,6 +124,8 @@ class HomeButtonService : AccessibilityService() {
             try {
                 if (target == "switcher") {
                     showRecentAppsOverlay()
+                } else if (target == "settings") {
+                    flyout.show()
                 } else if (target.startsWith("app:")) {
                     val pkg = target.removePrefix("app:")
                     val launch = packageManager.getLeanbackLaunchIntentForPackage(pkg)
@@ -273,6 +278,24 @@ class HomeButtonService : AccessibilityService() {
         return true
     }
 
+    private fun handleFlyoutKey(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (captureKeyRelease == event.keyCode) captureKeyRelease = null
+            return true
+        }
+        if (event.action != KeyEvent.ACTION_DOWN) return true
+        // The mapped settings button closes the panel again; any other mapped button must not reach the TV either.
+        mappedTargetFor(event.keyCode)?.let { target ->
+            if (event.repeatCount == 0) {
+                captureKeyRelease = event.keyCode
+                if (target == "settings") flyout.dismiss()
+            }
+            return true
+        }
+        if (event.repeatCount > 0 && event.keyCode in setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) return true
+        return flyout.handleKey(event.keyCode)
+    }
+
     private fun moveRecentSelection(delta: Int) {
         if (recentOverlayPackages.isEmpty()) return
         recentOverlaySelected = (recentOverlaySelected + delta).mod(recentOverlayPackages.size)
@@ -349,17 +372,20 @@ class HomeButtonService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: Intent?): Boolean {
+        if (instance === this) instance = null
         stopWatching()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         stopWatching()
         super.onDestroy()
     }
 
     private fun stopWatching() {
         dismissRecentAppsOverlay()
+        flyout.dismiss()
         handler.removeCallbacks(reclaimCheck)
         runCatching { unregisterReceiver(wakeReceiver) }
     }
@@ -411,21 +437,30 @@ class HomeButtonService : AccessibilityService() {
         }.getOrDefault(emptyList())
     }
 
-    private companion object {
-        const val GOOGLE_HOME = "com.google.android.apps.tv.launcherx"
+    companion object {
+        @Volatile private var instance: HomeButtonService? = null
+
+        /** Opens the settings flyout over whatever is on screen. False if the Home helper isn't running. */
+        fun showFlyoutFromApp(): Boolean {
+            val service = instance ?: return false
+            service.handler.post { service.flyout.show() }
+            return true
+        }
+
+        private const val GOOGLE_HOME = "com.google.android.apps.tv.launcherx"
         /** Aperture's text colour (#F4F5F7), used in the Recent Apps popup. */
-        val TEXT_COLOR: Int = Color.argb(255, 244, 245, 247)
+        private val TEXT_COLOR: Int = Color.argb(255, 244, 245, 247)
 
         /**
          * Open Aperture on its own right after the TV boots, before any window event arrives. Set to false if a TV that
          * boots straight into an HDMI input or live TV gets interrupted by Aperture.
          */
-        const val RECLAIM_AT_BOOT = true
+        private const val RECLAIM_AT_BOOT = true
 
         /** "Just booted" means within this long of power-on (time since boot, not since the screen last woke). */
-        const val BOOT_WINDOW_MS = 3 * 60_000L
+        private const val BOOT_WINDOW_MS = 3 * 60_000L
 
         /** Checks after a boot or wake, in ms. */
-        val RECLAIM_DELAYS_MS = longArrayOf(400L, 1_200L, 2_500L)
+        private val RECLAIM_DELAYS_MS = longArrayOf(400L, 1_200L, 2_500L)
     }
 }
