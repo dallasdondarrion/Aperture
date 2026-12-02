@@ -735,6 +735,21 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     /** Moves focus back to the first Continue Watching pill (e.g. after closing a menu). */
     fun focusHome() { homeTick++ }
 
+    /** Whether anything in Aperture's window currently has remote focus (kept up to date by the root view). */
+    @Volatile var anyFocused = true
+
+    /**
+     * After the TV wakes, Aperture can come back with nothing focused, so the remote's arrow keys and OK do nothing
+     * until Home is pressed. This puts focus back on Home in that case, and only when Home is what's showing.
+     */
+    fun refocusIfLost() {
+        if (anyFocused || screen != Screen.HOME || ambient || intro == Intro.PLAYING || sheet != null || privacySheet ||
+            musicSheet || weatherPicker || settingsPage != null || vizSettingsOpen || watchSheet != null ||
+            appSwitcherOpen || buttonMappingOpen
+        ) return
+        focusHome()
+    }
+
     // ---- Aperture Ambient (idle mode / music mode) ---------------------------------------------------
 
     var ambient by mutableStateOf(false)
