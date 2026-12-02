@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -41,7 +42,9 @@ class MainActivity : ComponentActivity() {
         // clicks don't use it.
         setContent {
             ApertureTheme {
-                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.clearAndSetSemantics { }) { ApertureApp(state) }
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier.clearAndSetSemantics { }.onFocusChanged { state.anyFocused = it.hasFocus },
+                ) { ApertureApp(state) }
             }
         }
         if (intent.hasExtra(EXTRA_CAPTURED_BUTTON)) state.receiveCapturedButton(intent.getIntExtra(EXTRA_CAPTURED_BUTTON, KeyEvent.KEYCODE_UNKNOWN))
@@ -77,7 +80,10 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
                 Intent.ACTION_SCREEN_OFF -> state.onScreenOff()
-                Intent.ACTION_SCREEN_ON -> state.onScreenOn(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+                Intent.ACTION_SCREEN_ON -> {
+                    state.onScreenOn(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+                    lifecycleScope.launch { delay(1_500); state.refocusIfLost() }
+                }
             }
         }
     }
@@ -89,6 +95,8 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
+        // First button press after waking with nothing focused: put focus back, so the next press works.
+        if (down && !state.anyFocused) state.refocusIfLost()
         if (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) {
             if (state.onKey(event.keyCode, down)) return true
         }
@@ -142,6 +150,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) lifecycleScope.launch { delay(700); state.refocusIfLost() }
         if (!hasFocus || !checkFocusOnWindowFocus) return
         checkFocusOnWindowFocus = false
         lifecycleScope.launch {

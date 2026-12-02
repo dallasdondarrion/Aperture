@@ -46,11 +46,34 @@ class HomeButtonService : AccessibilityService() {
     /** Whether any real screen has come to the front since this service started. */
     private var sawWindow = false
 
+    private var foregroundApp: String? = null
+    private var sleeping = false
+    private var appAtSleep: String? = null
+    private var restoreUntil = 0L
+
+    private fun clearWakeTarget() {
+        appAtSleep = null
+        restoreUntil = 0L
+    }
+
     private val reclaimCheck = Runnable { reclaimIfStockHome() }
 
     private val wakeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            scheduleReclaim()
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    sleeping = true
+                    appAtSleep = foregroundApp
+                    restoreUntil = 0L
+                    handler.removeCallbacks(reclaimCheck)
+                    return
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    sleeping = false
+                    if (appAtSleep != null) restoreUntil = SystemClock.elapsedRealtime() + 5_000L
+                }
+            }
+            if (!sleeping) scheduleReclaim()
         }
     }
 
@@ -59,6 +82,7 @@ class HomeButtonService : AccessibilityService() {
         instance = this
         runCatching {
             val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
                 addAction(Intent.ACTION_DREAMING_STOPPED)
@@ -74,6 +98,7 @@ class HomeButtonService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (!sleeping && event.action == KeyEvent.ACTION_DOWN && event.keyCode in navigationKeys) clearWakeTarget()
         if (recentAppsOverlay != null) return handleRecentOverlayKey(event)
         if (flyout.isShowing) return handleFlyoutKey(event)
         val prefs = getSharedPreferences("veil", MODE_PRIVATE)
@@ -355,7 +380,15 @@ class HomeButtonService : AccessibilityService() {
         // Pop-ups (volume bar, dialogs, keyboards) say nothing about which screen the TV is on.
         val transient = pkg == "android" || pkg == "com.android.systemui" || cls.startsWith("android.")
         val stockHome = isStockHome(pkg, cls)
+        if (sleeping) return
         if (!transient) {
+            val homeWindow = stockHome || (pkg == packageName && cls == MainActivity::class.java.name)
+            if (homeWindow && restorePreviousApp()) return
+            if (homeWindow) foregroundApp = null
+            else if (pkg != GOOGLE_HOME && pkg != "com.google.android.tungsten.setupwraith") {
+                if (pkg != appAtSleep) clearWakeTarget()
+                foregroundApp = pkg
+            }
             sawWindow = true
             stockHomeInFront = stockHome
             if (pkg != packageName && !stockHome && dev.aperture.launcher.data.RecentFilter.allowed(this, pkg) &&
@@ -403,8 +436,28 @@ class HomeButtonService : AccessibilityService() {
         // in front, leave it alone.
         if (stockHomeInFront || justBooted) {
             Log.i("ApertureHome", "reclaiming Home (stockHomeInFront=$stockHomeInFront, justBooted=$justBooted)")
-            goHome()
+            if (!restorePreviousApp()) goHome()
         }
+    }
+
+    // A TV can show its Home activity over an app immediately after standby.
+    // Bring the existing app task forward once, without clearing its detail screen.
+    private fun restorePreviousApp(): Boolean {
+        val pkg = appAtSleep ?: return false
+        if (SystemClock.elapsedRealtime() >= restoreUntil) {
+            clearWakeTarget()
+            return false
+        }
+        clearWakeTarget()
+        val launch = packageManager.getLeanbackLaunchIntentForPackage(pkg)
+            ?: packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        return runCatching {
+            launch.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            startActivity(launch)
+            handler.removeCallbacks(reclaimCheck)
+            stockHomeInFront = false
+            true
+        }.getOrDefault(false)
     }
 
     /** Only the TV's own home *screen* (not its other screens, like an apps list or settings), or another launcher. */
@@ -412,9 +465,11 @@ class HomeButtonService : AccessibilityService() {
         (pkg == GOOGLE_HOME && cls.endsWith("HomeActivity")) || otherHomes.any { (p, c) -> p == pkg && c == cls }
 
     private fun goHome() {
+        clearWakeTarget()
         try {
             startActivity(
-                Intent(this, MainActivity::class.java).addFlags(
+                Intent(Intent.ACTION_MAIN, null, this, MainActivity::class.java)
+                    .addCategory(Intent.CATEGORY_HOME).addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP,
                 ),
             )
@@ -447,6 +502,10 @@ class HomeButtonService : AccessibilityService() {
             return true
         }
 
+        private val navigationKeys = setOf(
+            KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+        )
         private const val GOOGLE_HOME = "com.google.android.apps.tv.launcherx"
         /** Aperture's text colour (#F4F5F7), used in the Recent Apps popup. */
         private val TEXT_COLOR: Int = Color.argb(255, 244, 245, 247)
