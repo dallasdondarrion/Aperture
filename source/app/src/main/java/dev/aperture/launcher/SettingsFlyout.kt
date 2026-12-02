@@ -36,7 +36,7 @@ class SettingsFlyout(
 
     // Rows of items; row 0 is the "All settings" button on its own.
     private val rows: List<List<Item>> = listOf(
-        listOf(Item("all", "All settings", R.drawable.ic_flyout_gear)),
+        listOf(Item("all", "System", R.drawable.ic_flyout_gear)),
         listOf(Item("aperture", "Aperture", R.drawable.ic_flyout_home), Item("screensaver", "Screensaver", R.drawable.ic_flyout_photo)),
         listOf(Item("inputs", "Inputs", R.drawable.ic_flyout_input), Item("display", "Display", R.drawable.ic_flyout_tv)),
         listOf(Item("sound", "Sound", R.drawable.ic_flyout_volume), Item("wifi", "Wi-Fi", R.drawable.ic_flyout_wifi)),
@@ -192,7 +192,10 @@ class SettingsFlyout(
             "aperture" -> openAperture("aperture")
             "screensaver" -> openAperture("screensaver")
             "display" -> open(Intent(Settings.ACTION_DISPLAY_SETTINGS))
-            "sound" -> open(Intent(Settings.ACTION_SOUND_SETTINGS))
+            "sound" -> open(
+                Intent("com.android.tv.action.VIEW_SOUND_SETTINGS"),
+                Intent(Settings.ACTION_SOUND_SETTINGS),
+            )
             "wifi" -> open(Intent(Settings.ACTION_WIFI_SETTINGS))
             "bluetooth" -> open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
             "accessibility" -> open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))

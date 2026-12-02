@@ -112,6 +112,7 @@ fun HomeScreen(state: LauncherState) {
     // while you're moving around. apps.isEmpty() only flips once, on a cold start (well under a second).
     LaunchedEffect(state.homeTick, state.apps.isEmpty()) {
         delay(60)
+        if (state.apertureMenuOpen || state.settingsPage != null) return@LaunchedEffect
         val last = state.lastFocusKey?.let { requesters[it] }
         val ok = last != null && runCatching { last.requestFocus() }.isSuccess
         if (!ok) runCatching { firstFocus.requestFocus() }

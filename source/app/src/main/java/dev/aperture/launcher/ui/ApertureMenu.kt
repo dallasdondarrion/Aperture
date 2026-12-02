@@ -89,8 +89,8 @@ fun ApertureMenuAnchor(state: LauncherState) {
     // focusGroup: the button and its menu share one focus parent, so moving focus between them never
     // reads as "focus left" for a moment (which closed the menu right after OK opened it).
     Box(Modifier.onFocusChanged {
+        if (state.wordmarkFocused && !it.hasFocus) state.apertureMenuOpen = false
         state.wordmarkFocused = it.hasFocus
-        if (!it.hasFocus) state.apertureMenuOpen = false
     }.focusGroup()) {
         // Styled like the other top-bar pills (soft fill + outline + chevron) so it reads as a button.
         Surface(
@@ -172,8 +172,9 @@ private fun KeptPanel(open: Boolean, content: @Composable () -> Unit) {
 private fun AperturePanel(state: LauncherState, firstItem: FocusRequester) {
     var focusedTheme by remember { mutableStateOf<ApertureThemeSpec?>(null) }
     // Opened with OK: move focus to the first item once the panel is placed (it's placed the frame it opens).
-    LaunchedEffect(state.apertureMenuFocusTick) {
-        if (state.apertureMenuFocusTick > 0 && state.apertureMenuOpen) {
+    val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(state.apertureMenuFocusTick, windowFocused) {
+        if (windowFocused && state.menuReturn == null && state.apertureMenuFocusTick > 0 && state.apertureMenuOpen) {
             withFrameNanos { }
             runCatching { firstItem.requestFocus() }
         }
@@ -204,7 +205,7 @@ private fun AperturePanel(state: LauncherState, firstItem: FocusRequester) {
         Modifier
             .onPreviewKeyEvent { e ->
                 // Back closes the menu by sending focus back to the page.
-                if (e.key == Key.Back && e.type == KeyEventType.KeyUp) { Sfx.back(); state.focusHome(); true }
+                if (e.key == Key.Back && e.type == KeyEventType.KeyUp) { Sfx.back(); state.apertureMenuOpen = false; state.focusHome(); true }
                 else e.key == Key.Back
             }
             .width(330.dp).heightIn(max = 445.dp).clip(RoundedCornerShape(20.dp)).background(Aperture.Sheet)
@@ -342,6 +343,10 @@ private fun SettingsDialog(title: String, message: String?, close: () -> Unit, c
 }
 
 private fun closeSettingsPage(state: LauncherState, returnTo: String) {
+    if (state.screensaverFromFlyout && returnTo == "ambient") {
+        state.onHomePressed()
+        return
+    }
     state.settingsPage = null
     state.apertureMenuOpen = true
     state.menuReturn = returnTo
