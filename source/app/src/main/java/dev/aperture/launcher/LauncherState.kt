@@ -853,7 +853,20 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     private var screenOffAt = 0L
     private var screenOnAt = 0L
 
-    fun playIntro() { ambient = false; intro = Intro.PLAYING }
+    /** Whether the splash intro plays when the TV wakes or boots. */
+    var wakeIntro by mutableStateOf(prefs.getBoolean("wake_intro", true))
+        private set
+
+    fun toggleWakeIntro() {
+        wakeIntro = !wakeIntro
+        prefs.edit().putBoolean("wake_intro", wakeIntro).apply()
+    }
+
+    fun playIntro() {
+        if (!wakeIntro) { intro = Intro.NONE; return }
+        ambient = false
+        intro = Intro.PLAYING
+    }
 
     fun onScreenOff() {
         screenOffAt = android.os.SystemClock.elapsedRealtime()

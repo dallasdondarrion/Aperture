@@ -250,6 +250,12 @@ private fun AperturePanel(state: LauncherState, firstItem: FocusRequester) {
                 subtitle = "The accent glows in the colours of the show you're on",
                 onClick = state::toggleArtColors,
             )
+            MenuButton(
+                icon = ApertureIcons.Play,
+                title = "Wake-up Intro: " + if (state.wakeIntro) "on" else "off",
+                subtitle = "The aperture splash when the TV turns on. Off goes straight to Home",
+                onClick = state::toggleWakeIntro,
+            )
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
