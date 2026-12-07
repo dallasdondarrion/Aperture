@@ -27,17 +27,20 @@ object ContinueWatching {
             async {
                 val id = item.tmdb ?: runCatching { tmdb.find(item.isMovie, item.imdb, item.tvdb) }.getOrNull()
                     ?: return@async item
-                val artResult = runCatching { tmdb.art(item.isMovie, id) }
-val art = artResult.getOrNull() ?: return@async item.copy(tmdb = id)
-                                item.copy(
+                val firstEpisode = if (item.isWatchlist && !item.isMovie)
+                    tmdb.episodeRuntime(id, 1, 1) else null
+                val art = runCatching { tmdb.art(item.isMovie, id) }.getOrNull()
+                    ?: return@async item.copy(tmdb = id, runtime = firstEpisode ?: item.runtime)
+                item.copy(
                     tmdb = id,
                     backdrop = art.backdrop,
                     thumb = art.thumb,
                     logo = art.logo,
                     poster = art.poster,
-                    runtime = item.runtime?.takeIf { it > 0 }
+                    overview = item.overview ?: art.overview,
+                    runtime = firstEpisode ?: item.runtime?.takeIf { it > 0 }
                         ?: art.runtime
-                        ?: if (!item.isMovie) tmdb.episodeRuntime(id, item.season, item.episode) else null
+                        ?: if (!item.isMovie && !item.isWatchlist) tmdb.episodeRuntime(id, item.season, item.episode) else null
                 )
             }
         }.awaitAll()

@@ -170,8 +170,10 @@ fun HomeScreen(state: LauncherState) {
             Column(Modifier.recede(frost)) {
                 Hero(hero ?: backgroundItem, state, Modifier.padding(horizontal = EDGE))
                 Spacer(Modifier.height(24.dp))
-                ContinueRow(state, focusKey)
-                Spacer(Modifier.height(14.dp))
+                if (state.homeRow != LauncherState.HomeRow.HIDE) {
+                    ContinueRow(state, focusKey)
+                    Spacer(Modifier.height(14.dp))
+                }
                 AppsRow(state, firstFocus, focusKey)
             }
         }
@@ -290,6 +292,7 @@ private fun HeroBody(hero: WatchItem?, state: LauncherState) {
         }
         Text(
             when {
+                hero.isWatchlist -> "WATCHLIST"
                 hero.isTrending -> "TRENDING TODAY"
                 hero.isNew -> "NEW EPISODE"
                 hero.upNext -> "UP NEXT"
@@ -299,7 +302,7 @@ private fun HeroBody(hero: WatchItem?, state: LauncherState) {
         )
         TitleOrLogo(hero, fontSize = 48.sp, maxLogoHeight = 104.dp)
         Text(hero.heroLine, fontSize = 14.sp, color = Aperture.Text.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (hero.isTrending) {
+        if (hero.isTrending || hero.isWatchlist) {
             hero.overview?.let {
                 ScrollingOverview(it)
             }
@@ -332,7 +335,11 @@ private fun ContinueRow(state: LauncherState, focusKey: (String) -> FocusRequest
     val listState = rememberLazyListState()
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.padding(horizontal = EDGE), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("Continue watching", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(when {
+                state.homeRow == LauncherState.HomeRow.BOTH -> "Up Next"
+                state.items.firstOrNull()?.isWatchlist == true -> "Watchlist"
+                else -> "Continue Watching"
+            }, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             if (state.items.size > 1) {
                 Text(
                     "${state.focusedIndex + 1} of ${state.items.size}",
@@ -343,8 +350,10 @@ private fun ContinueRow(state: LauncherState, focusKey: (String) -> FocusRequest
             val hour = java.util.Calendar.getInstance().apply { timeInMillis = state.minuteTick }.get(java.util.Calendar.HOUR_OF_DAY)
             val queued = state.items.mapNotNull { it.minutesLeft }.sum()
             if ((hour >= 17 || hour < 3) && queued >= 10) {
+                val suffix = if (state.homeRow == LauncherState.HomeRow.BOTH || state.items.any { it.isWatchlist })
+                    "of viewing" else "to catch up"
                 Text(
-                    "·  Tonight · about ${durationText(queued)} to catch up",
+                    "·  Tonight · about ${durationText(queued)} $suffix",
                     fontSize = 9.sp, color = Aperture.Text.copy(alpha = 0.6f), modifier = Modifier.padding(bottom = 1.dp),
                 )
             }
@@ -356,12 +365,12 @@ private fun ContinueRow(state: LauncherState, focusKey: (String) -> FocusRequest
             modifier = Modifier.fillMaxWidth().edgeFade(left = listState.canScrollBackward, right = listState.canScrollForward),
         ) {
             when {
-                !state.connected -> item {
+                !state.connected && state.items.isEmpty() -> item {
                     MessagePill("Connect a tracker", "Trakt, Simkl, MDBList or WeTrakr: show what you're watching", state::startConnect)
                 }
                 state.items.isEmpty() -> item {
                     MessagePill(
-                        if (state.loading) "Loading…" else (state.error ?: "Nothing in progress"),
+                        if (state.loading) "Loading…" else (state.error ?: if (state.homeRow == LauncherState.HomeRow.WATCHLIST) "No available watchlist titles" else "Nothing in progress"),
                         if (state.loading) "Fetching from ${state.service.title}" else "Start something in ${state.player.title}",
                         { state.refreshWatching(force = true) },
                     )
@@ -370,7 +379,7 @@ private fun ContinueRow(state: LauncherState, focusKey: (String) -> FocusRequest
                     WatchPill(
                         item = item,
                         onClick = { state.open(item) },
-                        onLongClick = { state.watchSheet = item },
+                        onLongClick = { if (!item.isWatchlist && !item.isTrending) state.watchSheet = item },
                         modifier = Modifier
                             .remembered(state, "cw:${item.key}", focusKey)
                             .onFocusChanged { if (it.isFocused) { state.focused = item; state.focusedIndex = index } },
@@ -413,7 +422,7 @@ private fun WatchPill(item: WatchItem, onClick: () -> Unit, onLongClick: () -> U
         Column(Modifier.widthIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(item.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                if (item.isMovie && item.progress > 0f) item.remainingLine else item.episodeLine,
+                if (item.isWatchlist || item.isTrending) item.heroLine else if (item.isMovie && item.progress > 0f) item.remainingLine else item.episodeLine,
                 fontSize = 9.5.sp, color = dimColor(), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }

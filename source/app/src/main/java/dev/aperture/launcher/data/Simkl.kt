@@ -25,7 +25,35 @@ class Simkl(context: Context) : Tracker {
     override val isConnected get() = auth.isConnected
     override fun requestDeviceCode() = auth.requestDeviceCode()
     override fun pollDeviceToken(dc: DeviceCode) = auth.pollDeviceToken(dc)
-    override fun disconnect() { auth.disconnect(); sync.clear() }
+    private val plans = SyncCache(context, "simkl_plans")
+    override fun disconnect() { auth.disconnect(); sync.clear(); plans.clear() }
+
+    suspend fun watchlist(): List<WatchItem> {
+        val types = listOf("movies", "shows")
+        plans.sync(false, { JSONObject(get("/sync/activities")) }, types.map { type ->
+            val stamp = if (type == "movies") "movies.all" else "tv_shows.all"
+            SyncCache.Part(type, SyncCache.HOUR, { SyncCache.stamps(it, stamp) }) {
+                get("/sync/all-items/$type/plantowatch")
+            }
+        })
+        val cards = mutableListOf<WatchItem>()
+        for (type in types) {
+            val movie = type == "movies"
+            val rows = plans.get(type)?.let { JSONObject(it).optJSONArray(type) } ?: continue
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                val media = row.obj(if (movie) "movie" else "show") ?: continue
+                val card = item(media, movie)
+                if (card.imdb.isNullOrBlank() && card.tmdb == null && card.tvdb == null) continue
+                cards += card.copy(
+                    isWatchlist = true, season = if (movie) 0 else 1, episode = if (movie) 0 else 1,
+                    releaseYear = media.int("year")?.toString(),
+                    sortTime = ContinueWatching.time(row.str("added_to_watchlist_at") ?: row.str("last_watched_at")),
+                )
+            }
+        }
+        return cards.distinctBy { it.key }
+    }
 
     /** client_id, app-name and app-version go on every Simkl request. */
     private fun url(path: String): String {

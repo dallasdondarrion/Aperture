@@ -110,7 +110,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     var sheet by mutableStateOf<AppSheet?>(null)
     var appSwitcherOpen by mutableStateOf(false)
         private set
-    enum class SettingsPage { PLAYER, AMBIENT, TMDB }
+    enum class SettingsPage { HOME_ROW, PLAYER, AMBIENT, TMDB }
     var screensaverFromFlyout = false
     var settingsPage by mutableStateOf<SettingsPage?>(null)
     var buttonMappingOpen by mutableStateOf(false)
@@ -456,8 +456,54 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         watchingNextChanges = false
     }
 
+    enum class HomeRow(val title: String) {
+        CONTINUE("Continue Watching Only"),
+        BOTH("Continue Watching and Watchlist"),
+        WATCHLIST("Watchlist if Continue Watching Is Empty"),
+        HIDE("Hide Row")
+    }
+    var homeRow by mutableStateOf(HomeRow.values().firstOrNull {
+        it.name == prefs.getString("empty_row", null)
+    } ?: HomeRow.WATCHLIST)
+        private set
+
+    fun chooseHomeRow(value: HomeRow) {
+        homeRow = value
+        prefs.edit().putString("empty_row", value.name).apply()
+        refreshWatching(force = true)
+    }
+
+    private val rowLimit: Int get() = if (homeRow == HomeRow.BOTH) 4 else 12
+
+    private suspend fun homeRowItems(cards: List<WatchItem>): List<WatchItem> {
+        val mode = homeRow
+        if (mode == HomeRow.BOTH && cards.size >= 4) return cards.take(4)
+        if (mode == HomeRow.CONTINUE || (mode == HomeRow.WATCHLIST && cards.isNotEmpty())) return cards
+        if (mode == HomeRow.HIDE) return emptyList()
+        val client = tmdb
+        if (!client.enabled || tracker !== simkl || !simkl.isConnected) return cards
+        return try {
+            cards + client.releasedRow(simkl.watchlist(), cards, if (mode == HomeRow.BOTH) 4 - cards.size else 6)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            cards
+        }
+    }
+
     fun refreshWatching(force: Boolean = false) {
     connected = tracker.isConnected
+    if (homeRow == HomeRow.HIDE) {
+        ++watchRequest
+        watchLoadJob?.cancel()
+        items = emptyList()
+        ApertureCache.items = emptyList()
+        focused = null
+        focusedIndex = 0
+        loading = false
+        error = null
+        return
+    }
     val selected = player
     val now = System.currentTimeMillis()
 
@@ -479,18 +525,23 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
                 val result = withContext(Dispatchers.IO) {
                     val loaded = NuvioWatchNext.load(context, watchPkg)
 
-                    val enriched = NuvioWatchNext.enrich(loaded.items, tmdb)
+                    val limit = rowLimit
+                    val enriched = NuvioWatchNext.enrich(loaded.items.take(limit), tmdb)
 
                     // These apps only publish what you've actually played, so add the not-yet-started
                     // "next up" episodes from the connected tracker (Simkl/Trakt) after them.
-                    val extra = if (selected.mergesTracker && tracker.isConnected) {
+                    val extra = if (enriched.size < limit && selected.mergesTracker && tracker.isConnected) {
                         val seen = enriched.map { it.title.trim().lowercase() }.toSet()
-                        runCatching { ContinueWatching.withArt(tracker.continueWatching(force), tmdb) }
-                            .getOrDefault(emptyList())
-                            .filter { it.title.trim().lowercase() !in seen }
+                        runCatching {
+                            val next = tracker.continueWatching(force)
+                                .filter { it.title.trim().lowercase() !in seen }
+                                .take(limit - enriched.size)
+                            ContinueWatching.withArt(next, tmdb)
+                        }.getOrDefault(emptyList())
                     } else emptyList()
 
-                    loaded.copy(items = (enriched + extra).take(12))
+                    val cards = (enriched + extra).take(limit)
+                    loaded.copy(items = if (loaded.error == null) homeRowItems(cards) else cards)
                 }
 
                 if (request != watchRequest || player != selected) return@launch
@@ -524,7 +575,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         try {
             val source = tracker
             val result = withContext(Dispatchers.IO) {
-                ContinueWatching.withArt(source.continueWatching(force), tmdb)
+                homeRowItems(if (source.isConnected) ContinueWatching.withArt(source.continueWatching(force).take(if (homeRow == HomeRow.BOTH) 4 else Int.MAX_VALUE), tmdb) else emptyList())
             }
             if (request != watchRequest || source !== tracker || player != selected) return@launch
             items = result

@@ -82,6 +82,7 @@ fun ApertureApp(state: LauncherState) {
     if (state.appSwitcherOpen) AppSwitcherDialog(state)
     when (state.settingsPage) {
         LauncherState.SettingsPage.TMDB -> TmdbSettingsDialog(state)
+        LauncherState.SettingsPage.HOME_ROW -> HomeRowDialog(state)
         LauncherState.SettingsPage.PLAYER -> PlayerSettingsDialog(state)
         LauncherState.SettingsPage.AMBIENT -> if (!state.vizSettingsOpen) AmbientSettingsDialog(state)
         null -> Unit

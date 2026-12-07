@@ -1,6 +1,10 @@
 package dev.aperture.launcher.data
 
 import android.content.Context
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import dev.aperture.launcher.BuildConfig
 import java.net.URLEncoder
 import java.time.LocalDate
@@ -16,6 +20,7 @@ class Tmdb(private val key: String) {
         val logo: String?,
         val poster: String?,
         val runtime: Int?,
+        val overview: String? = null,
     )
 
     private val artCache = ConcurrentHashMap<String, Art>()
@@ -39,6 +44,70 @@ class Tmdb(private val key: String) {
         return runCatching { JSONObject(text) }.getOrNull()
     }
 
+    private data class Availability(val checked: Long, val card: WatchItem?)
+    private val availability = ConcurrentHashMap<String, Availability>()
+
+    private fun releasedCard(card: WatchItem, region: String): WatchItem? {
+        val id = card.tmdb ?: find(card.isMovie, card.imdb, card.tvdb) ?: return null
+        val type = if (card.isMovie) "movie" else "tv"
+        val key = "$region/$type/$id/${card.isTrending}"
+        val now = System.currentTimeMillis()
+        availability[key]?.let { if (now - it.checked in 0L..21_600_000L) return it.card }
+        val extras = if (card.isMovie) "release_dates,external_ids" else "external_ids"
+        val info = get("$type/$id", "append_to_response=$extras,watch/providers") ?: return null
+        val offers = info.obj("watch/providers")?.obj("results")?.obj(region)
+        val streaming = listOf("flatrate", "ads", "free").any {
+            (offers?.optJSONArray(it)?.length() ?: 0) > 0
+        }
+        fun date(raw: String?) = raw?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+        val today = LocalDate.now()
+        val released = if (card.isMovie) {
+            val countries = info.obj("release_dates")?.optJSONArray("results") ?: JSONArray()
+            val dates = mutableListOf<LocalDate>()
+            for (i in 0 until countries.length()) {
+                val country = countries.optJSONObject(i) ?: continue
+                if (country.str("iso_3166_1") != region) continue
+                val releases = country.optJSONArray("release_dates") ?: continue
+                for (j in 0 until releases.length()) {
+                    val r = releases.optJSONObject(j) ?: continue
+                    if (r.optInt("type") == 4) date(r.str("release_date"))?.let { dates.add(it) }
+                }
+            }
+            dates.minOrNull() ?: date(info.str("release_date"))?.takeIf { streaming }
+        } else date(info.str("first_air_date"))?.takeIf { streaming }
+        val imdb = card.imdb ?: info.obj("external_ids")?.str("imdb_id")
+        val result = if (released == null || released > today || imdb.isNullOrBlank()) null
+            else card.copy(tmdb = id, imdb = imdb, sortTime = released.toEpochDay(),
+                season = if (card.isMovie) 0 else 1, episode = if (card.isMovie) 0 else 1)
+        availability[key] = Availability(now, result)
+        return result
+    }
+
+    suspend fun releasedRow(candidates: List<WatchItem>, existing: List<WatchItem>, limit: Int): List<WatchItem> = coroutineScope {
+        val region = if (java.util.TimeZone.getDefault().id == "America/Toronto") "CA"
+            else java.util.Locale.getDefault().country.takeIf { it.length == 2 } ?: "CA"
+        val found = mutableListOf<WatchItem>()
+        for (batch in candidates.chunked(5)) {
+            found += batch.map { card -> async(kotlinx.coroutines.Dispatchers.IO) {
+                releasedCard(card, region)
+            } }.awaitAll().filterNotNull()
+            if (batch.any { it.tmdb == null } && candidates.size > 10) delay(100)
+        }
+        val additions = found.filterNot { candidate ->
+            existing.any { current ->
+                current.isMovie == candidate.isMovie && (
+                    current.key == candidate.key ||
+                    (current.imdb != null && current.imdb == candidate.imdb) ||
+                    (current.tmdb != null && current.tmdb == candidate.tmdb) ||
+                    (current.imdb == null && current.tmdb == null &&
+                        current.title.trim().equals(candidate.title.trim(), ignoreCase = true))
+                )
+            }
+        }
+        ContinueWatching.withArt(additions.sortedByDescending { it.sortTime }
+            .distinctBy { it.isMovie to it.imdb }.take(limit), this@Tmdb)
+    }
+
     fun art(isMovie: Boolean, id: Int): Art? {
         val type = if (isMovie) "movie" else "tv"
         artCache["$type:$id"]?.let { return it }
@@ -50,6 +119,7 @@ class Tmdb(private val key: String) {
             backdrop = j.str("backdrop_path")?.let { "$IMG/original$it" },
             thumb = j.str("backdrop_path")?.let { "$IMG/w780$it" },
             logo = logo?.let { "$IMG/original$it" }, // small PNGs; sharp on the 4K panel
+            overview = j.str("overview"),
             poster = j.str("poster_path")?.let { "$IMG/w342$it" },
             runtime = typicalRuntime(isMovie, j),
         )

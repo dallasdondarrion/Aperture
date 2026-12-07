@@ -180,6 +180,7 @@ private fun AperturePanel(state: LauncherState, firstItem: FocusRequester) {
         }
     }
     val current = ThemeState.current
+    val emptyButton = remember { FocusRequester() }
     val ambientButton = remember { FocusRequester() }
     val tmdbButton = remember { FocusRequester() }
     val weatherButton = remember { FocusRequester() }
@@ -190,6 +191,7 @@ private fun AperturePanel(state: LauncherState, firstItem: FocusRequester) {
     LaunchedEffect(state.menuReturn) {
         val target = when (state.menuReturn) {
             "tmdb" -> tmdbButton
+            "homeRow" -> emptyButton
             "player" -> firstItem
             "ambient" -> ambientButton
             "weather" -> weatherButton
@@ -220,6 +222,11 @@ private fun AperturePanel(state: LauncherState, firstItem: FocusRequester) {
                 icon = ApertureIcons.Play, title = "Play Shows with", subtitle = state.player.title,
                 modifier = Modifier.focusRequester(firstItem),
                 onClick = { state.settingsPage = LauncherState.SettingsPage.PLAYER },
+            )
+            MenuButton(
+                icon = ApertureIcons.Play, title = "Home Screen Row",
+                subtitle = state.homeRow.title, modifier = Modifier.focusRequester(emptyButton),
+                onClick = { state.settingsPage = LauncherState.SettingsPage.HOME_ROW },
             )
         }
 
@@ -397,6 +404,29 @@ internal fun TmdbSettingsDialog(state: LauncherState) {
             }
         }
         LaunchedEffect(Unit) { field.requestFocus() }
+    }
+}
+
+@Composable
+internal fun HomeRowDialog(state: LauncherState) {
+    val active = remember { FocusRequester() }
+    val close = { closeSettingsPage(state, "homeRow") }
+    SettingsDialog("Home Screen Row", state.toast, close) {
+        LauncherState.HomeRow.values().forEach { option ->
+            val selected = state.homeRow == option
+            MenuButton(
+                icon = ApertureIcons.Play, title = option.title,
+                subtitle = (if (selected) "Selected · " else "") + when (option) {
+                    LauncherState.HomeRow.WATCHLIST -> "Show Simkl releases only when there’s nothing in progress"
+                    LauncherState.HomeRow.CONTINUE -> "Show only what you’re watching"
+                    LauncherState.HomeRow.BOTH -> "Up Next shows four titles at most, with Continue Watching first"
+                    LauncherState.HomeRow.HIDE -> "Show only your apps below the artwork"
+                },
+                modifier = if (selected) Modifier.focusRequester(active) else Modifier,
+                onClick = { state.chooseHomeRow(option); close() },
+            )
+        }
+        LaunchedEffect(Unit) { active.requestFocus() }
     }
 }
 

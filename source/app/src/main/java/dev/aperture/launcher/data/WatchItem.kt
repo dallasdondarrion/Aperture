@@ -31,6 +31,7 @@ data class WatchItem(
     val nativeIntentUri: String? = null,
     val nativePackage: String? = null,
     val isNativeWatchNext: Boolean = false,
+    val isWatchlist: Boolean = false,
     val isTrending: Boolean = false,
     val overview: String? = null,
     val releaseYear: String? = null,
@@ -48,7 +49,7 @@ data class WatchItem(
     /** Hero line: "Season 7 · Episode 13 — Funeral (1)". */
     val heroLine: String
         get() = when {
-            isTrending -> buildList {
+            isTrending || isWatchlist -> buildList {
                 add(if (isMovie) "Movie" else "TV show")
                 releaseYear?.let(::add)
             }.joinToString(" · ")
