@@ -105,11 +105,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        state.setLauncherVisibility(true)
         state.nowPlaying.start()
         state.startWatchNextUpdates()
     }
 
     override fun onStop() {
+        state.setLauncherVisibility(false)
         state.nowPlaying.stop()
         state.stopWatchNextUpdates()
         super.onStop()
@@ -117,6 +119,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        state.monitorDeviceProgress(true)
+        state.refreshDnsPermission()
         HomeServiceGuard.ensureEnabled(this)
         state.resetIdle()
         state.onResumedForIntro()
@@ -145,6 +149,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        state.monitorDeviceProgress(false)
+        state.cancelMove()
         checkFocusOnWindowFocus = true
     }
 

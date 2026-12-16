@@ -623,7 +623,7 @@ private fun SlideshowShade(bg: Color) {
     )
 }
 
-private val slideshowShadeCache = HashMap<String, ImageBitmap>()
+private val slideshowShadeCache = android.util.LruCache<String, ImageBitmap>(2)
 
 /**
  * Painted by Android's own 2D engine with the exact gradients it replaces (same colours, same stops), so it
@@ -631,7 +631,7 @@ private val slideshowShadeCache = HashMap<String, ImageBitmap>()
  */
 private fun bakeSlideshowShade(w: Int, h: Int, bg: Color): ImageBitmap {
     val key = "$w x $h ${bg.value}"
-    synchronized(slideshowShadeCache) { slideshowShadeCache[key]?.let { return it } }
+    slideshowShadeCache[key]?.let { return it }
     val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(bmp)
     val paint = android.graphics.Paint().apply { isDither = true }
@@ -649,6 +649,6 @@ private fun bakeSlideshowShade(w: Int, h: Int, bg: Color): ImageBitmap {
     )
     canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
     val img = bmp.asImageBitmap()
-    synchronized(slideshowShadeCache) { slideshowShadeCache[key] = img }
+    slideshowShadeCache.put(key, img)
     return img
 }

@@ -12,7 +12,6 @@ import android.text.format.DateFormat
 import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
-import android.view.View
 import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -23,7 +22,7 @@ import java.util.Date
 
 /**
  * The settings flyout: a compact panel in the top-right corner (about the size of Google TV's quick settings) with
- * the date and time, an "All settings" button and shortcuts to the TV's own settings screens. It is drawn as an
+ * the date and time, an "System" button and shortcuts to the TV's own settings screens. It is drawn as an
  * accessibility overlay by the Home helper, so it appears over whatever app is on screen. Navigation uses the
  * remote's arrow keys, which the helper forwards to [handleKey].
  */
@@ -34,8 +33,8 @@ class SettingsFlyout(
 ) {
     private class Item(val id: String, val label: String, val icon: Int)
 
-    // Rows of items; row 0 is the "All settings" button on its own.
-    private val rows: List<List<Item>> = listOf(
+    // Rows of items; row 0 is the "System" button on its own.
+    private val standardRows: List<List<Item>> = listOf(
         listOf(Item("all", "System", R.drawable.ic_flyout_gear)),
         listOf(Item("aperture", "Aperture", R.drawable.ic_flyout_home), Item("screensaver", "Screensaver", R.drawable.ic_flyout_photo)),
         listOf(Item("inputs", "Inputs", R.drawable.ic_flyout_input), Item("display", "Display", R.drawable.ic_flyout_tv)),
@@ -43,8 +42,41 @@ class SettingsFlyout(
         listOf(Item("bluetooth", "Bluetooth", R.drawable.ic_flyout_bluetooth), Item("accessibility", "Accessibility", R.drawable.ic_flyout_accessibility)),
     )
 
+    private var rows = standardRows
+    private val displayHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun combinedSettings(): Boolean = runCatching {
+        val pm = context.packageManager
+        pm.hasSystemFeature("amazon.hardware.fire_tv") &&
+            !pm.getApplicationInfo("com.amazon.tv.launcher", android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS).enabled &&
+            pm.getApplicationInfo("com.wolf.tn", 0).enabled
+    }.getOrDefault(false)
+
+    private fun openDisplaySounds() {
+        val service = context as? android.accessibilityservice.AccessibilityService ?: return
+        displayHandler.removeCallbacksAndMessages(null)
+        open(Intent(Settings.ACTION_SETTINGS).setPackage("com.wolf.tn"))
+        var attempts = 0
+        displayHandler.postDelayed(object : Runnable {
+            override fun run() {
+                val window = service.rootInActiveWindow
+                if (window?.packageName?.toString() == "com.wolf.tn") {
+                    val label = window.findAccessibilityNodeInfosByText("Display & Sounds")
+                        .firstOrNull { it.text?.toString() == "Display & Sounds" && it.isVisibleToUser }
+                    val tile = generateSequence(label) { it.parent }
+                        .take(5)
+                        .takeWhile { it.className?.toString() != "android.widget.GridView" }
+                        .firstOrNull { it.isClickable && it.isEnabled }
+                    if (tile != null && tile.packageName?.toString() == "com.wolf.tn" &&
+                        tile.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)) return
+                }
+                if (++attempts < 15) displayHandler.postDelayed(this, 150)
+            }
+        }, 150)
+    }
+
     private var root: LinearLayout? = null
-    private var views: List<List<View>> = emptyList()
+    private var views: List<List<LinearLayout>> = emptyList()
     private var row = 1
     private var col = 0
 
@@ -52,6 +84,12 @@ class SettingsFlyout(
 
     fun show() {
         dismiss()
+        displayHandler.removeCallbacksAndMessages(null)
+        rows = if (combinedSettings()) listOf(
+            standardRows[0], standardRows[1],
+            listOf(Item("displaySounds", "Display & Sounds", R.drawable.ic_flyout_tv)),
+            listOf(standardRows[2][0], standardRows[3][1]), standardRows[4]
+        ) else standardRows
         dev.aperture.launcher.ui.ThemeState.load(context.applicationContext)
         val sheet = dev.aperture.launcher.ui.Aperture.Sheet.toArgb()
         val manrope = runCatching { context.resources.getFont(R.font.manrope) }.getOrNull()
@@ -66,7 +104,7 @@ class SettingsFlyout(
             background = rounded(sheet, dp(22))
         }
 
-        // Header: date and time on the left, "All settings" on the right.
+        // Header: date and time on the left, "System" on the right.
         val header = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val clock = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         clock.addView(TextView(context).apply {
@@ -83,7 +121,7 @@ class SettingsFlyout(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(6), dp(8), dp(6))
-            addView(circleIcon(allSettings.icon), LinearLayout.LayoutParams(dp(34), dp(34)))
+            addView(systemIcon(allSettings.icon), LinearLayout.LayoutParams(dp(34), dp(34)))
             addView(TextView(context).apply {
                 text = allSettings.label; setTextColor(TEXT); textSize = 9f; typeface = face(600)
                 gravity = Gravity.CENTER; setPadding(0, dp(3), 0, 0)
@@ -94,7 +132,7 @@ class SettingsFlyout(
             bottomMargin = dp(10)
         })
 
-        val built = mutableListOf<List<View>>(listOf(allView))
+        val built = mutableListOf<List<LinearLayout>>(listOf(allView))
         for (r in 1 until rows.size) {
             val line = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
             val tiles = rows[r].map { item ->
@@ -125,7 +163,11 @@ class SettingsFlyout(
         }
         views = built
         root = panel
-        refreshHighlight()
+        views.forEachIndexed { r, tiles ->
+            tiles.forEachIndexed { c, tile -> styleTile(tile, r, r == row && c == col) }
+        }
+        paintedRow = row
+        paintedCol = col
         try {
             val params = WindowManager.LayoutParams(
                 dp(PANEL_WIDTH_DP),
@@ -172,15 +214,27 @@ class SettingsFlyout(
         return true
     }
 
+    private var paintedRow = 0
+    private var paintedCol = 0
+
     private fun refreshHighlight() {
-        views.forEachIndexed { r, list ->
-            list.forEachIndexed { c, v ->
-                val selected = r == row && c == col
-                v.background = if (r == 0) {
-                    rounded(if (selected) SELECTED_FILL else Color.TRANSPARENT, dp(16))
-                } else {
-                    rounded(if (selected) SELECTED_FILL else TILE_FILL, dp(14), if (selected) Color.argb(220, 255, 255, 255) else 0)
-                }
+        if (views.isEmpty() || (row == paintedRow && col == paintedCol)) return
+        styleTile(views[paintedRow][paintedCol], paintedRow, false)
+        styleTile(views[row][col], row, true)
+        paintedRow = row
+        paintedCol = col
+    }
+
+    private fun styleTile(tile: LinearLayout, r: Int, selected: Boolean) {
+        val foreground = if (selected) INK else TEXT
+        val fill = if (selected) TEXT else if (r == 0) Color.TRANSPARENT else TILE_FILL
+        val shape = tile.background as? GradientDrawable
+        if (shape == null) tile.background = rounded(fill, dp(if (r == 0) 16 else 14))
+        else shape.setColor(fill)
+        for (i in 0 until tile.childCount) {
+            when (val child = tile.getChildAt(i)) {
+                is ImageView -> child.setColorFilter(foreground)
+                is TextView -> child.setTextColor(foreground)
             }
         }
     }
@@ -191,6 +245,7 @@ class SettingsFlyout(
             "all" -> open(Intent(Settings.ACTION_SETTINGS))
             "aperture" -> openAperture("aperture")
             "screensaver" -> openAperture("screensaver")
+            "displaySounds" -> openDisplaySounds()
             "display" -> open(Intent(Settings.ACTION_DISPLAY_SETTINGS))
             "sound" -> open(
                 Intent("com.android.tv.action.VIEW_SOUND_SETTINGS"),
@@ -228,18 +283,16 @@ class SettingsFlyout(
         Toast.makeText(context, "This TV can't open that screen from here", Toast.LENGTH_SHORT).show()
     }
 
-    private fun circleIcon(icon: Int) = ImageView(context).apply {
+    private fun systemIcon(icon: Int) = ImageView(context).apply {
         setImageResource(icon)
-        setColorFilter(DARK_ICON)
+        setColorFilter(TEXT)
         scaleType = ImageView.ScaleType.CENTER_INSIDE
-        setPadding(dp(8), dp(8), dp(8), dp(8))
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(TEXT) }
+        setPadding(dp(5), dp(5), dp(5), dp(5))
     }
 
-    private fun rounded(color: Int, radius: Int, stroke: Int = 0) = GradientDrawable().apply {
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = radius.toFloat()
-        if (stroke != 0) setStroke(dp(2), stroke)
     }
 
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
@@ -249,8 +302,7 @@ class SettingsFlyout(
         const val PANEL_WIDTH_DP = 300
         val TEXT: Int = Color.argb(255, 244, 245, 247)
         val DIM: Int = Color.argb(179, 244, 245, 247)
-        val DARK_ICON: Int = Color.argb(255, 20, 22, 28)
+        val INK: Int = Color.argb(255, 17, 19, 24)
         val TILE_FILL: Int = Color.argb(20, 255, 255, 255)
-        val SELECTED_FILL: Int = Color.argb(46, 255, 255, 255)
     }
 }

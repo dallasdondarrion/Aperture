@@ -76,7 +76,9 @@ object ArtColor {
 
     fun extract(img: ImageBitmap): List<Color> = runCatching { extract(img.asAndroidBitmap()) }.getOrDefault(emptyList())
 
-    private val cache = HashMap<String, Color?>()
+    private val cache = object : LinkedHashMap<String, Color?>(32, 0.75f, true) {
+        override fun removeEldestEntry(entry: MutableMap.MutableEntry<String, Color?>?) = size > 128
+    }
 
     /** Accent colour for an image URL (downloads a tiny copy through Coil's cache). Null if it has none. */
     suspend fun accentFor(context: Context, url: String): Color? {
@@ -166,10 +168,12 @@ object LogoCheck {
  * looks like a heavy blur).
  */
 object FrostCache {
-    private val cache = HashMap<String, ImageBitmap>()
+    private val cache = object : android.util.LruCache<String, ImageBitmap>(1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.asAndroidBitmap().allocationByteCount
+    }
 
     suspend fun get(context: Context, url: String): ImageBitmap? {
-        synchronized(cache) { cache[url]?.let { return it } }
+        cache[url]?.let { return it }
         val req = ImageRequest.Builder(context).data(url).size(Size(192, 108)).allowHardware(false).build()
         val bmp = (context.imageLoader.execute(req) as? SuccessResult)?.drawable
             ?.let { (it as? android.graphics.drawable.BitmapDrawable)?.bitmap } ?: return null
@@ -180,7 +184,7 @@ object FrostCache {
             repeat(3) { boxBlur(px, w, h, 5) } // three box passes ≈ a smooth gaussian
             android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
         }
-        synchronized(cache) { if (cache.size > 30) cache.clear(); cache[url] = img }
+        cache.put(url, img)
         return img
     }
 

@@ -80,7 +80,16 @@ class Simkl(context: Context) : Tracker {
         return text
     }
 
-    override suspend fun continueWatching(force: Boolean): List<WatchItem> {
+    override suspend fun continueWatching(force: Boolean): List<WatchItem> =
+        readProgress(force, false)
+
+    suspend fun deviceProgress(local: List<WatchItem>, limit: Int): List<WatchItem> {
+        val remote = readProgress(false, true)
+        val done = sync.get("finishedMovies")?.let { JSONObject(it) } ?: JSONObject()
+        return reconcileProgress(local, remote, limit) { id -> done.optLong(id, 0L) }
+    }
+
+    private suspend fun readProgress(force: Boolean, devices: Boolean): List<WatchItem> {
         sync.sync(force, { JSONObject(get("/sync/activities")) }, listOf(
             SyncCache.Part("playback", 24 * SyncCache.HOUR, {
                 SyncCache.stamps(it, "tv_shows.playback", "anime.playback", "movies.playback")
@@ -88,16 +97,33 @@ class Simkl(context: Context) : Tracker {
             SyncCache.Part("shows", 6 * SyncCache.HOUR, { SyncCache.stamps(it, "tv_shows.all") }) {
                 get("/sync/all-items/shows/watching?next_watch_info=yes")
             },
-            SyncCache.Part("anime", 6 * SyncCache.HOUR, { SyncCache.stamps(it, "anime.all") }) {
-                runCatching { get("/sync/all-items/anime/watching?next_watch_info=yes") }.getOrDefault("")
+            SyncCache.Part("animeV2", 6 * SyncCache.HOUR, { SyncCache.stamps(it, "anime.all") }) {
+                get("/sync/all-items/anime/watching?next_watch_info=yes")
             },
+        ) + if (!devices) emptyList() else listOf(
+            SyncCache.Part("finishedMovies", 24 * SyncCache.HOUR, {
+                SyncCache.stamps(it, "movies.all", "movies.completed", "movies.watched")
+            }) {
+                val rows = JSONObject(get("/sync/all-items/movies/completed")).getJSONArray("movies")
+                val dates = JSONObject()
+                for (i in 0 until rows.length()) {
+                    val row = rows.optJSONObject(i) ?: continue
+                    val ids = row.obj("movie")?.obj("ids") ?: continue
+                    val at = ContinueWatching.time(row.str("last_watched_at"))
+                    if (at <= 0) continue
+                    ids.str("imdb")?.let { dates.put(it, at) }
+                    ids.str("tmdb")?.let { dates.put("tmdb:$it", at) }
+                }
+                dates.toString()
+            }
         ))
         val playback = sync.get("playback")
         val shows = sync.get("shows")
-        val anime = sync.get("anime")
+        val anime = sync.get("animeV2")
         val paused = parsePlayback(arrayOf(playback))
         val pausedShows = paused.filter { !it.isMovie }.mapNotNull { it.serviceId }.toSet()
-        val upNext = parseWatching(shows, "shows") + parseWatching(anime, "anime")
+        val upNext = parseWatching(shows, "shows", devices) + parseWatching(anime, "anime", devices)
+        if (devices) return paused + upNext
         return ContinueWatching.merge(paused, upNext.filter { it.serviceId !in pausedShows })
     }
 
@@ -128,7 +154,7 @@ class Simkl(context: Context) : Tracker {
     }
 
     /** The next episode of each show in your "watching" list (shows or anime). */
-    private fun parseWatching(text: String?, key: String): List<WatchItem> {
+    private fun parseWatching(text: String?, key: String, devices: Boolean): List<WatchItem> {
         val arr = text?.let { runCatching { JSONObject(it).optJSONArray(key) }.getOrNull() } ?: return emptyList()
         val out = ArrayList<WatchItem>()
         val now = System.currentTimeMillis()
@@ -137,17 +163,22 @@ class Simkl(context: Context) : Tracker {
             val show = j.obj("show") ?: j.obj("anime") ?: continue
             val info = j.obj("next_to_watch_info")
             val code = Regex("""S(\d+)E(\d+)""").find(j.str("next_to_watch").orEmpty())
-            val season = info?.int("season") ?: code?.groupValues?.get(1)?.toIntOrNull() ?: continue
-            val episode = info?.int("episode") ?: code?.groupValues?.get(2)?.toIntOrNull() ?: continue
+            val animeRow = key == "anime"
+            val season = info?.int("season")?.takeIf { it > 0 }
+                ?: code?.groupValues?.get(1)?.toIntOrNull() ?: if (animeRow) 1 else continue
+            val episode = info?.int("episode")?.takeIf { it > 0 }
+                ?: code?.groupValues?.get(2)?.toIntOrNull()
+                ?: (if (animeRow) info?.int("number") ?: animeEpisode(j.str("next_to_watch")) else null)
+            if (episode == null || episode <= 0) continue
             val lastWatched = ContinueWatching.time(j.str("last_watched_at"))
             val aired = ContinueWatching.time(info?.str("date"))
             if (aired > now) continue // not out yet
             val isNew = aired in (lastWatched + 1)..now && now - aired < ContinueWatching.NEW_WINDOW_MS
             out += item(show, isMovie = false).copy(
                 season = season, episode = episode, episodeTitle = info?.str("title"),
-                upNext = true, isNew = isNew, sortTime = maxOf(lastWatched, if (isNew) aired else 0L),
+                upNext = true, isNew = isNew, sortTime = if (devices) lastWatched else maxOf(lastWatched, if (isNew) aired else 0L),
             )
-            if (out.size >= 10) break
+            if (!devices && out.size >= 10) break
         }
         return out
     }

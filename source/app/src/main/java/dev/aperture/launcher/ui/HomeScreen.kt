@@ -72,6 +72,9 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.request.SuccessResult
+import androidx.compose.ui.graphics.asImageBitmap
 import coil.request.ImageRequest
 import dev.aperture.launcher.AppSheet
 import dev.aperture.launcher.LauncherState
@@ -150,7 +153,16 @@ fun HomeScreen(state: LauncherState) {
     Box(Modifier.fillMaxSize().background(Aperture.Bg)) {
         // The drift also holds still while Aperture Ambient covers Home (nobody can see it, and it cost frames).
         // (Lite mode: no drift at all; on slow TVs redrawing the full-screen artwork costs frames.)
-        Backdrop(backgroundItem?.backdrop, paused = frosted || state.ambient || dev.aperture.launcher.BuildConfig.LITE_MODE)
+        val pauseArt = frosted || state.ambient || dev.aperture.launcher.BuildConfig.LITE_MODE
+        val index = state.focusedIndex
+        var previousIndex by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        var direction by remember { androidx.compose.runtime.mutableIntStateOf(1) }
+        LaunchedEffect(index) {
+            if (index != previousIndex) direction = if (index > previousIndex) 1 else -1
+            previousIndex = index
+        }
+        val neighbor = state.items.getOrNull(index + direction) ?: state.items.getOrNull(index - direction)
+        Backdrop(backgroundItem?.backdrop, pauseArt, neighbor?.backdrop)
         // Frost: the pre-blurred artwork fades in over the real one (cheap; a live blur is too slow here).
         val fi = frostImg
         if (fi != null) {
@@ -180,11 +192,32 @@ fun HomeScreen(state: LauncherState) {
     }
 }
 
+private fun backdropRequest(context: android.content.Context, url: String) =
+    ImageRequest.Builder(context).data(url).size(1920, 1080)
+        .scale(coil.size.Scale.FILL).crossfade(false).build()
+
 @Composable
-private fun Backdrop(url: String?, paused: Boolean = false) {
+private fun Backdrop(url: String?, paused: Boolean, neighbor: String?) {
     val context = LocalContext.current
-    Crossfade(targetState = url, animationSpec = tween(600), label = "backdrop") { u ->
-        if (u != null) {
+    var frame by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var readyUrl by remember { mutableStateOf<String?>(null) }
+    // Keep the old image visible until its replacement is decoded.
+    LaunchedEffect(url) {
+        if (url == readyUrl) return@LaunchedEffect
+        if (url != null && frame != null) delay(75)
+        val result = url?.let { context.imageLoader.execute(backdropRequest(context, it)) }
+        frame = ((result as? SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+        readyUrl = if (frame != null) url else null
+    }
+    LaunchedEffect(url, readyUrl, neighbor, paused) {
+        if (paused || url == null || readyUrl != url || neighbor == null || neighbor == url) return@LaunchedEffect
+        if (context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true) return@LaunchedEffect
+        // Warm only the next likely image after focus settles. Coil owns the cache.
+        delay(450)
+        context.imageLoader.execute(backdropRequest(context, neighbor))
+    }
+    Crossfade(targetState = frame, animationSpec = tween(600), label = "backdrop") { bitmap ->
+        if (bitmap != null) {
             // Rest on a show for a few seconds and its artwork starts a slow pan and zoom (Apple TV style),
             // drifting back and forth until you move on.
             // (Holds still while a menu is open, so the blurred page behind it isn't redrawn every frame.)
@@ -210,8 +243,8 @@ private fun Backdrop(url: String?, paused: Boolean = false) {
                     rising[0] = !rising[0]
                 }
             }
-            AsyncImage(
-                model = ImageRequest.Builder(context).data(u).crossfade(true).size(1920, 1080).build(), // screen size, not 4K
+            androidx.compose.foundation.Image(
+                bitmap = remember(bitmap) { bitmap.asImageBitmap() },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -446,6 +479,30 @@ private fun MessagePill(title: String, body: String, onClick: () -> Unit, modifi
 private fun AppsRow(state: LauncherState, firstFocus: FocusRequester, focusKey: (String) -> FocusRequester) {
     val listState = rememberLazyListState()
     val noPins = state.pinnedApps.isEmpty()
+    state.movingPackage?.let { pkg ->
+        val index = state.pinnedApps.indexOfFirst { it.pkg == pkg }
+        LaunchedEffect(pkg, index) {
+            if (index < 0) {
+                state.cancelMove()
+            } else {
+                val info = listState.layoutInfo
+                val item = info.visibleItemsInfo.firstOrNull { it.key == pkg }
+                val end = info.viewportEndOffset - info.afterContentPadding
+                when {
+                    item == null && index > listState.firstVisibleItemIndex -> {
+                        val width = info.visibleItemsInfo.lastOrNull()?.size ?: 0
+                        listState.scrollToItem(index, (width - end).coerceAtMost(0))
+                    }
+                    item == null || item.offset < 0 -> listState.scrollToItem(index)
+                    item.offset + item.size > end -> listState.scrollToItem(index, item.size - end)
+                }
+                androidx.compose.runtime.withFrameNanos { }
+                runCatching { focusKey("app:$pkg").requestFocus() }
+            }
+        }
+        Text("←  Move  →     OK to save     Back to cancel", color = Aperture.Text,
+            fontSize = 12.sp, modifier = Modifier.padding(start = EDGE))
+    }
     LazyRow(
         state = listState,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

@@ -55,7 +55,7 @@ fun ApertureApp(state: LauncherState) {
     // A launcher must never "exit" on Back; sub-screens go back to Home.
     BackHandler(enabled = true) {
         when (state.screen) {
-            Screen.HOME -> Unit
+            Screen.HOME -> state.cancelMove()
             Screen.DRAWER -> { Sfx.back(); state.screen = Screen.HOME }
             Screen.CONNECT -> { Sfx.back(); state.connectBack() }
         }
@@ -110,7 +110,8 @@ fun ApertureApp(state: LauncherState) {
     if (state.vizSettingsOpen) VizSettingsDialog(state)
 
     // Aperture Ambient sits above everything; any button press (handled in MainActivity) dismisses it.
-    AnimatedVisibility(visible = state.ambient, enter = fadeIn(tween(900)), exit = fadeOut(tween(350))) {
+    // Dispose the slideshow immediately when hidden. A paused fade cannot finish.
+    if (state.launcherVisible) AnimatedVisibility(visible = state.ambient, enter = fadeIn(tween(900)), exit = fadeOut(tween(350))) {
         AmbientScreen(
             track = state.nowPlaying.track,
             items = state.items,
@@ -160,6 +161,7 @@ private fun PrivacyMenu(state: LauncherState) {
 private fun WatchMenu(state: LauncherState, item: WatchItem) {
     val actions = listOf(
         SheetAction("Play", ApertureIcons.Play) { state.open(item) },
+        SheetAction("Details Page", ApertureIcons.Info) { state.openDetails(item) },
         SheetAction("Mark as watched", ApertureIcons.Check) { state.markWatched(item) },
         SheetAction("Remove from Continue Watching", ApertureIcons.Unpin) { state.removeFromRow(item) },
     )
@@ -186,8 +188,7 @@ private fun AppMenu(state: LauncherState, sheet: AppSheet) {
             val pinned = state.pinnedApps
             val i = pinned.indexOfFirst { it.pkg == app.pkg }
             add(SheetAction("Open", ApertureIcons.Play) { state.launch(app) })
-            if (i > 0) add(SheetAction("Move left", ApertureIcons.Left) { state.move(app, -1) })
-            if (i in 0 until pinned.lastIndex) add(SheetAction("Move right", ApertureIcons.Right) { state.move(app, +1) })
+            if (i >= 0 && pinned.size > 1) add(SheetAction("Move", ApertureIcons.Right) { state.beginMove(app) })
             add(SheetAction("Unpin from Home", ApertureIcons.Unpin) { state.unpin(app) })
             add(SheetAction("App info", ApertureIcons.Info) { state.openAppInfo(app) })
             if (state.isHiddenFromAllApps(app)) {

@@ -372,6 +372,30 @@ class HomeButtonService : AccessibilityService() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    private var lastFireSettings = -10_000L
+
+    private fun redirectFireSettings(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastFireSettings < 2000L) return true
+        // Keep Amazon's working settings panel when its launcher is enabled or unknown.
+        val stockDisabled = runCatching {
+            !packageManager.getApplicationInfo("com.amazon.tv.launcher",
+                android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS).enabled
+        }.getOrDefault(false)
+        if (!stockDisabled) return false
+        val intent = Intent(android.provider.Settings.ACTION_SETTINGS)
+            .setPackage("com.wolf.tn").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            startActivity(intent)
+            lastFireSettings = now
+            true
+        } catch (_: android.content.ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         // If Google's home screen comes up (after boot, wake or any system event), replace it.
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -381,6 +405,9 @@ class HomeButtonService : AccessibilityService() {
         val transient = pkg == "android" || pkg == "com.android.systemui" || cls.startsWith("android.")
         val stockHome = isStockHome(pkg, cls)
         if (sleeping) return
+        // Fire OS opens this panel explicitly, bypassing normal button mapping.
+        if (pkg == "com.amazon.tv.settings.v2" && cls == "com.amazon.tv.settings.v2.hud.HudActivity" &&
+            redirectFireSettings()) return
         if (!transient) {
             val homeWindow = stockHome || (pkg == packageName && cls == MainActivity::class.java.name)
             if (homeWindow && restorePreviousApp()) return
@@ -495,6 +522,18 @@ class HomeButtonService : AccessibilityService() {
     companion object {
         @Volatile private var instance: HomeButtonService? = null
 
+        fun toggleFireRecents(): Boolean {
+            val service = instance ?: return false
+            service.handler.post {
+                if (service.recentAppsOverlay != null) service.dismissRecentAppsOverlay()
+                else {
+                    service.flyout.dismiss()
+                    service.showRecentAppsOverlay()
+                }
+            }
+            return true
+        }
+
         /** Opens the settings flyout over whatever is on screen. False if the Home helper isn't running. */
         fun showFlyoutFromApp(): Boolean {
             val service = instance ?: return false
@@ -521,5 +560,19 @@ class HomeButtonService : AccessibilityService() {
 
         /** Checks after a boot or wake, in ms. */
         private val RECLAIM_DELAYS_MS = longArrayOf(400L, 1_200L, 2_500L)
+    }
+}
+
+// Fire OS dispatches a system action instead of a normal remote key event.
+class FireRecentsActivity : android.app.Activity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (intent.action == "com.amazon.tv.action.NAVIGATE_TO_RECENTS" &&
+            !HomeButtonService.toggleFireRecents()) {
+            startActivity(Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_SHOW_APP_SWITCHER, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+        finish()
     }
 }

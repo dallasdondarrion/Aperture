@@ -45,6 +45,8 @@
         <package android:name="com.nuvio.tv" />
         <package android:name="com.nuvio.app" />
         <package android:name="com.nuvio.tv.test" />
+        <package android:name="com.amazon.tv.launcher" />
+        <package android:name="com.wolf.tn" />
     </queries>
 
     <application
@@ -56,6 +58,17 @@
         android:theme="@style/Theme.Aperture">
         <!-- Lets the PC profile Aperture over ADB (shell only; no effect on behaviour). -->
         <profileable android:shell="true" />
+
+        <activity android:name=".FireRecentsActivity"
+            android:exported="true" android:excludeFromRecents="true"
+            android:taskAffinity="" android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <!-- Prefer the stock handler when Amazon's launcher is enabled. -->
+            <intent-filter android:priority="-1">
+                <action android:name="com.amazon.tv.action.NAVIGATE_TO_RECENTS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".MainActivity"

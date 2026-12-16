@@ -8,12 +8,12 @@ import kotlinx.coroutines.delay
 import dev.aperture.launcher.BuildConfig
 import java.net.URLEncoder
 import java.time.LocalDate
-import java.util.concurrent.ConcurrentHashMap
+import android.util.LruCache
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Looks up artwork (backdrop, title logo, poster), runtimes and ids from TMDB, cached in memory. */
-class Tmdb(private val key: String) {
+class Tmdb(private val key: String, private val context: Context) {
     data class Art(
         val backdrop: String?,
         val thumb: String?,
@@ -23,10 +23,10 @@ class Tmdb(private val key: String) {
         val overview: String? = null,
     )
 
-    private val artCache = ConcurrentHashMap<String, Art>()
-    private val episodeRuntimeCache = ConcurrentHashMap<String, Int>()
-    private val findCache = ConcurrentHashMap<String, Int>()
-    private val titleSearchCache = ConcurrentHashMap<String, Int>()
+    private val artCache = LruCache<String, Art>(128)
+    private val episodeRuntimeCache = LruCache<String, Int>(256)
+    private val findCache = LruCache<String, Int>(512)
+    private val titleSearchCache = LruCache<String, Int>(256)
 
     val enabled: Boolean get() = key.isNotBlank()
 
@@ -44,15 +44,42 @@ class Tmdb(private val key: String) {
         return runCatching { JSONObject(text) }.getOrNull()
     }
 
-    private data class Availability(val checked: Long, val card: WatchItem?)
-    private val availability = ConcurrentHashMap<String, Availability>()
+    // Only store public release metadata. Rebuild cards from the current Simkl list.
+    private val releases by lazy {
+        context.getSharedPreferences("tmdb_releases_v1", Context.MODE_PRIVATE)
+    }
 
-    private fun releasedCard(card: WatchItem, region: String): WatchItem? {
+    private data class Availability(val checked: Long, val id: Int, val imdb: String, val day: Long?) {
+        fun encode() = "$checked|$id|$imdb|${day ?: "-"}"
+
+        fun applyTo(card: WatchItem): WatchItem? {
+            val date = day ?: return null
+            if (imdb.isBlank() || date > LocalDate.now().toEpochDay()) return null
+            return card.copy(tmdb = id, imdb = imdb, sortTime = date,
+                season = if (card.isMovie) 0 else 1, episode = if (card.isMovie) 0 else 1)
+        }
+
+        companion object {
+            fun read(value: Any?, now: Long): Availability? {
+                val fields = (value as? String)?.split('|') ?: return null
+                if (fields.size != 4) return null
+                val checked = fields[0].toLongOrNull() ?: return null
+                if (now - checked !in 0L until 21_600_000L) return null
+                val id = fields[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
+                val day = if (fields[3] == "-") null else fields[3].toLongOrNull() ?: return null
+                return Availability(checked, id, fields[2], day)
+            }
+        }
+    }
+
+    private fun releaseKey(card: WatchItem, region: String): String {
+        val type = if (card.isMovie) "movie" else "tv"
+        return "$region/$type/${card.tmdb}/${card.imdb}/${card.tvdb}"
+    }
+
+    private fun fetchRelease(card: WatchItem, region: String): Availability? {
         val id = card.tmdb ?: find(card.isMovie, card.imdb, card.tvdb) ?: return null
         val type = if (card.isMovie) "movie" else "tv"
-        val key = "$region/$type/$id/${card.isTrending}"
-        val now = System.currentTimeMillis()
-        availability[key]?.let { if (now - it.checked in 0L..21_600_000L) return it.card }
         val extras = if (card.isMovie) "release_dates,external_ids" else "external_ids"
         val info = get("$type/$id", "append_to_response=$extras,watch/providers") ?: return null
         val offers = info.obj("watch/providers")?.obj("results")?.obj(region)
@@ -60,7 +87,6 @@ class Tmdb(private val key: String) {
             (offers?.optJSONArray(it)?.length() ?: 0) > 0
         }
         fun date(raw: String?) = raw?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
-        val today = LocalDate.now()
         val released = if (card.isMovie) {
             val countries = info.obj("release_dates")?.optJSONArray("results") ?: JSONArray()
             val dates = mutableListOf<LocalDate>()
@@ -76,22 +102,38 @@ class Tmdb(private val key: String) {
             dates.minOrNull() ?: date(info.str("release_date"))?.takeIf { streaming }
         } else date(info.str("first_air_date"))?.takeIf { streaming }
         val imdb = card.imdb ?: info.obj("external_ids")?.str("imdb_id")
-        val result = if (released == null || released > today || imdb.isNullOrBlank()) null
-            else card.copy(tmdb = id, imdb = imdb, sortTime = released.toEpochDay(),
-                season = if (card.isMovie) 0 else 1, episode = if (card.isMovie) 0 else 1)
-        availability[key] = Availability(now, result)
-        return result
+        return Availability(System.currentTimeMillis(), id, imdb.orEmpty(), released?.toEpochDay())
     }
 
     suspend fun releasedRow(candidates: List<WatchItem>, existing: List<WatchItem>, limit: Int): List<WatchItem> = coroutineScope {
         val region = if (java.util.TimeZone.getDefault().id == "America/Toronto") "CA"
             else java.util.Locale.getDefault().country.takeIf { it.length == 2 } ?: "CA"
         val found = mutableListOf<WatchItem>()
-        for (batch in candidates.chunked(5)) {
-            found += batch.map { card -> async(kotlinx.coroutines.Dispatchers.IO) {
-                releasedCard(card, region)
-            } }.awaitAll().filterNotNull()
-            if (batch.any { it.tmdb == null } && candidates.size > 10) delay(100)
+        val now = System.currentTimeMillis()
+        val saved = releases.all
+        val fresh = saved.mapNotNull { (k, v) -> Availability.read(v, now)?.let { k to it } }.toMap()
+        val pending = candidates.filter { card ->
+            val hit = fresh[releaseKey(card, region)]
+            hit?.applyTo(card)?.let { found.add(it) }
+            hit == null
+        }
+        val updates = mutableMapOf<String, Availability>()
+        for ((index, batch) in pending.chunked(5).withIndex()) {
+            if (index > 0 && batch.any { it.tmdb == null }) delay(100)
+            batch.map { card -> async(kotlinx.coroutines.Dispatchers.IO) {
+                fetchRelease(card, region)?.let { card to it }
+            } }.awaitAll().filterNotNull().forEach { (card, entry) ->
+                updates[releaseKey(card, region)] = entry
+                entry.applyTo(card)?.let { found.add(it) }
+            }
+        }
+        if (updates.isNotEmpty() || fresh.size != saved.size) {
+            val keep = (fresh + updates).entries.sortedByDescending { it.value.checked }
+                .take(1000).mapTo(mutableSetOf()) { it.key }
+            val editor = releases.edit()
+            for (k in saved.keys) if (k !in keep) editor.remove(k)
+            for ((k, entry) in updates) if (k in keep) editor.putString(k, entry.encode())
+            editor.apply()
         }
         val additions = found.filterNot { candidate ->
             existing.any { current ->
@@ -123,7 +165,7 @@ class Tmdb(private val key: String) {
             poster = j.str("poster_path")?.let { "$IMG/w342$it" },
             runtime = typicalRuntime(isMovie, j),
         )
-        artCache["$type:$id"] = art
+        artCache.put("$type:$id", art)
         return art
     }
 
@@ -190,7 +232,7 @@ class Tmdb(private val key: String) {
         episodeRuntimeCache[cacheKey]?.let { return it }
         val runtime = get("tv/$tvId/season/$season/episode/$episode")
             ?.optInt("runtime", 0)?.takeIf { it > 0 } ?: return null
-        episodeRuntimeCache[cacheKey] = runtime
+        episodeRuntimeCache.put(cacheKey, runtime)
         return runtime
     }
 
@@ -206,7 +248,7 @@ class Tmdb(private val key: String) {
         val results = get("find/$ext", "external_source=$source")
             ?.optJSONArray(if (isMovie) "movie_results" else "tv_results") ?: return null
         val id = results.optJSONObject(0)?.int("id") ?: return null
-        findCache[cacheKey] = id
+        findCache.put(cacheKey, id)
         return id
     }
 
@@ -224,7 +266,7 @@ class Tmdb(private val key: String) {
             val hitTitle = hit.str(if (isMovie) "title" else "name") ?: continue
             if (normalize(hitTitle) != wanted) continue
             val id = hit.int("id") ?: continue
-            titleSearchCache[cacheKey] = id
+            titleSearchCache.put(cacheKey, id)
             return id
         }
         return null
@@ -268,7 +310,7 @@ class Tmdb(private val key: String) {
         fun forDevice(context: Context): Tmdb {
             val prefs = context.getSharedPreferences("veil", Context.MODE_PRIVATE)
             val key = prefs.getString("tmdb_device_key", null) ?: BuildConfig.TMDB_KEY
-            return current?.takeIf { it.key == key } ?: Tmdb(key).also { current = it }
+            return current?.takeIf { it.key == key } ?: Tmdb(key, context.applicationContext).also { current = it }
         }
 
         private const val API = "https://api.themoviedb.org/3"

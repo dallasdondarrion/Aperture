@@ -135,7 +135,18 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     private val dns = PrivateDns(context)
     private val weatherSource = Weather(context)
     val nowPlaying = NowPlaying(context)
-    val dnsAvailable: Boolean get() = dns.canControl
+    var dnsAvailable by mutableStateOf(dns.canControl)
+        private set
+
+    fun refreshDnsPermission() {
+        val allowed = dns.canControl
+        if (allowed == dnsAvailable) return
+        dnsAvailable = allowed
+        if (!allowed) {
+            updatePrivacyPanel(false)
+            privacySheet = false
+        }
+    }
     var dnsOn by mutableStateOf(dns.isOn)
         private set
     /** When a pause ends (epoch ms), 0 when not paused. */
@@ -250,6 +261,22 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     fun pin(app: AppEntry) { if (app.pkg !in pins) savePins(pins + app.pkg) }
     fun unpin(app: AppEntry) = savePins(pins - app.pkg)
 
+    var movingPackage by mutableStateOf<String?>(null)
+        private set
+    private var originalPins: List<String>? = null
+
+    fun beginMove(app: AppEntry) {
+        if (app.pkg !in pins) return
+        originalPins = pins
+        movingPackage = app.pkg
+    }
+
+    fun cancelMove() {
+        originalPins?.let { pins = it }
+        originalPins = null
+        movingPackage = null
+    }
+
     /** Moves a pinned app one step left (-1) or right (+1) among the apps that are installed. */
     fun move(app: AppEntry, delta: Int) {
         val visible = pinnedApps.map { it.pkg }.toMutableList()
@@ -258,12 +285,13 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         if (i < 0 || j !in visible.indices) return
         visible[i] = visible[j].also { visible[j] = visible[i] }
         // Keep pins for apps that are currently uninstalled at the end, so they return if reinstalled.
-        savePins(visible + pins.filter { it !in visible })
+        pins = visible + pins.filter { it !in visible }
     }
 
     // ---- Navigation ---------------------------------------------------------------------------
 
     fun onHomePressed() {
+        cancelMove()
         apertureMenuOpen = false
         settingsPage = null
         screensaverFromFlyout = false
@@ -291,6 +319,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     }
 
     fun openAppSwitcher() {
+        cancelMove()
         recentAppPackages = loadRecentAppPackages()
         appSwitcherOpen = true
         refreshApps(force = true)
@@ -305,6 +334,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
 
     /** Opens one of Aperture's own pages when the settings flyout asks for it. */
     fun openPage(page: String?) {
+        cancelMove()
         onHomePressed()
         when (page) {
             "screensaver" -> {
@@ -423,12 +453,41 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         }
     }
 
+    private var deviceSyncJob: Job? = null
+    fun monitorDeviceProgress(active: Boolean) {
+        deviceSyncJob?.cancel()
+        if (!active) return
+        deviceSyncJob = scope.launch {
+            while (true) {
+                delay(180_000L)
+                if (screen == Screen.HOME && !ambient && homeRow != HomeRow.HIDE &&
+                    player.usesWatchNext && tracker === simkl && simkl.isConnected &&
+                    watchLoadJob?.isActive != true && sheet == null && watchSheet == null &&
+                    !apertureMenuOpen && movingPackage == null) refreshWatching()
+            }
+        }
+    }
+
     private val watchHandler = Handler(Looper.getMainLooper())
+    // A scheduled safety check should not discard an in-flight Watchlist scan.
+    private val watchNextCheck = object : Runnable {
+        override fun run() {
+            if (!player.usesWatchNext || homeRow == HomeRow.HIDE) return
+            if (watchLoadJob?.isActive == true) {
+                watchHandler.removeCallbacks(this)
+                watchHandler.postDelayed(this, 500)
+            } else {
+                refreshWatching(force = true)
+            }
+        }
+    }
+
     private val watchNextRefresh = Runnable { if (player.usesWatchNext) refreshWatching(force = true) }
     private val watchNextObserver = object : ContentObserver(watchHandler) {
         override fun onChange(selfChange: Boolean) {
             android.util.Log.i("ApertureNuvio", "Watch Next changed; refreshing Nuvio + IPTV row")
             // Nuvio updates its row several times in a burst; wait for it to settle.
+            watchHandler.removeCallbacks(watchNextCheck)
             watchHandler.removeCallbacks(watchNextRefresh)
             watchHandler.postDelayed(watchNextRefresh, 800)
         }
@@ -440,8 +499,9 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         // Nuvio holds its Watch Next update back while video plays and writes it as it leaves the screen, which can
         // land just after Aperture's own first read. Re-read a couple of times after coming back as a safety net.
         watchHandler.removeCallbacks(watchNextRefresh)
-        watchHandler.postDelayed(watchNextRefresh, 2_500)
-        watchHandler.postDelayed(watchNextRefresh, 7_000)
+        watchHandler.removeCallbacks(watchNextCheck)
+        watchHandler.postDelayed(watchNextCheck, 2_500)
+        watchHandler.postDelayed(watchNextCheck, 7_000)
         if (watchingNextChanges) return
         watchingNextChanges = runCatching {
             context.contentResolver.registerContentObserver(TvContract.WatchNextPrograms.CONTENT_URI, true, watchNextObserver)
@@ -450,8 +510,9 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     }
 
     fun stopWatchNextUpdates() {
-        if (!watchingNextChanges) return
         watchHandler.removeCallbacks(watchNextRefresh)
+        watchHandler.removeCallbacks(watchNextCheck)
+        if (!watchingNextChanges) return
         runCatching { context.contentResolver.unregisterContentObserver(watchNextObserver) }
         watchingNextChanges = false
     }
@@ -474,6 +535,38 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     }
 
     private val rowLimit: Int get() = if (homeRow == HomeRow.BOTH) 4 else 12
+
+    private fun displayRow(cards: List<WatchItem>) {
+        if (items == cards) return
+        val focusKey = focused?.key
+        items = cards
+        ApertureCache.items = cards
+        focusedIndex = cards.indexOfFirst { it.key == focusKey }.coerceAtLeast(0)
+        focused = cards.getOrNull(focusedIndex)
+    }
+
+    private suspend fun showHomeRow(cards: List<WatchItem>, request: Long, selected: Player, problem: String? = null) {
+        if (request != watchRequest || player != selected) return
+        error = problem
+        val source = tracker
+        val mode = homeRow
+        val canAdd = problem == null && source === simkl && simkl.isConnected && tmdb.enabled &&
+            ((mode == HomeRow.BOTH && cards.size < 4) || (mode == HomeRow.WATCHLIST && cards.isEmpty()))
+        if (!canAdd) {
+            displayRow(cards)
+            return
+        }
+        // Keep existing Watchlist cards selectable while refreshing the same progress entries.
+        if (cards.isNotEmpty()) {
+            val previous = items.filterNot { it.isWatchlist }
+            val sameTitles = previous.map { it.key } == cards.map { it.key }
+            displayRow(if (sameTitles) cards + items.filter { it.isWatchlist }.take(4 - cards.size) else cards)
+        }
+        val complete = withContext(Dispatchers.IO) { homeRowItems(cards) }
+        if (request == watchRequest && player == selected && source === tracker && mode == homeRow && source.isConnected) {
+            displayRow(complete)
+        }
+    }
 
     private suspend fun homeRowItems(cards: List<WatchItem>): List<WatchItem> {
         val mode = homeRow
@@ -526,14 +619,26 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
                     val loaded = NuvioWatchNext.load(context, watchPkg)
 
                     val limit = rowLimit
+                    if (tracker === simkl && simkl.isConnected && loaded.error == null) {
+                        val merged = try {
+                            simkl.deviceProgress(loaded.items, limit)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            loaded.items.take(limit)
+                        }
+                        val native = NuvioWatchNext.enrich(merged.filter { it.nativePackage != null }, tmdb).iterator()
+                        val cloud = ContinueWatching.withArt(merged.filter { it.nativePackage == null }, tmdb).iterator()
+                        return@withContext loaded.copy(items = merged.map {
+                            if (it.nativePackage != null) native.next() else cloud.next()
+                        })
+                    }
                     val enriched = NuvioWatchNext.enrich(loaded.items.take(limit), tmdb)
-
-                    // These apps only publish what you've actually played, so add the not-yet-started
-                    // "next up" episodes from the connected tracker (Simkl/Trakt) after them.
-                    val extra = if (enriched.size < limit && selected.mergesTracker && tracker.isConnected) {
+                    val source = tracker
+                    val extra = if (enriched.size < limit && selected.mergesTracker && source.isConnected) {
                         val seen = enriched.map { it.title.trim().lowercase() }.toSet()
                         runCatching {
-                            val next = tracker.continueWatching(force)
+                            val next = source.continueWatching(force)
                                 .filter { it.title.trim().lowercase() !in seen }
                                 .take(limit - enriched.size)
                             ContinueWatching.withArt(next, tmdb)
@@ -541,17 +646,10 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
                     } else emptyList()
 
                     val cards = (enriched + extra).take(limit)
-                    loaded.copy(items = if (loaded.error == null) homeRowItems(cards) else cards)
+                    loaded.copy(items = cards)
                 }
 
-                if (request != watchRequest || player != selected) return@launch
-
-                items = result.items
-                ApertureCache.items = result.items
-                val keep = result.items.firstOrNull { it.key == focused?.key }
-                focused = keep ?: result.items.firstOrNull()
-                focusedIndex = if (keep != null) result.items.indexOf(keep) else 0
-                error = result.error
+                showHomeRow(result.items, request, selected, result.error)
             } finally {
                 if (request == watchRequest) loading = false
             }
@@ -575,15 +673,10 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         try {
             val source = tracker
             val result = withContext(Dispatchers.IO) {
-                homeRowItems(if (source.isConnected) ContinueWatching.withArt(source.continueWatching(force).take(if (homeRow == HomeRow.BOTH) 4 else Int.MAX_VALUE), tmdb) else emptyList())
+                val progress = source.continueWatching(force)
+                ContinueWatching.withArt(if (homeRow == HomeRow.BOTH) progress.take(4) else progress, tmdb)
             }
-            if (request != watchRequest || source !== tracker || player != selected) return@launch
-            items = result
-            ApertureCache.items = result
-            val keep = result.firstOrNull { it.key == focused?.key }
-            focused = keep ?: result.firstOrNull()
-            focusedIndex = if (keep != null) result.indexOf(keep) else 0
-            error = null
+            if (source === tracker) showHomeRow(result, request, selected)
         } catch (e: Exception) {
             if (request == watchRequest) error = "Couldn't reach ${service.title}"
         } finally {
@@ -852,6 +945,14 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
         prefs.edit().putInt("ambient_switch_seconds", selected).apply()
     }
 
+    var launcherVisible by mutableStateOf(false)
+        private set
+
+    fun setLauncherVisibility(visible: Boolean) {
+        launcherVisible = visible
+        if (!visible) resetIdle()
+    }
+
     fun startAmbient() { ambient = true }
 
     // ---- Aperture Ambient as the TV's screensaver --------------------------------------------------------
@@ -969,6 +1070,30 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
     /** Called for every key the activity receives. Returns true if the key should be swallowed. */
     fun onKey(keyCode: Int, down: Boolean): Boolean {
         lastInput = System.currentTimeMillis()
+        movingPackage?.let { pkg ->
+            val app = apps.firstOrNull { it.pkg == pkg }
+            when {
+                app == null || ambient -> cancelMove()
+                keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (down) move(app, if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1)
+                    return true
+                }
+                keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> return true
+                keyCode == KeyEvent.KEYCODE_BACK -> {
+                    if (!down) cancelMove()
+                    return true
+                }
+                keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER ||
+                    keyCode == KeyEvent.KEYCODE_BUTTON_A -> {
+                    if (!down) {
+                        if (pins != originalPins) savePins(pins)
+                        originalPins = null
+                        movingPackage = null
+                    }
+                    return true
+                }
+            }
+        }
         if (buttonMappingCapture) {
             if (down) {
                 captureButtonMapping(keyCode)
@@ -1007,6 +1132,7 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
 
     /** Music playing: ambient after 30 s idle on Home. Otherwise it only starts from the TV's screensaver or the menu. */
     fun checkIdle() {
+        if (!launcherVisible) return
         if (ambient || screen != Screen.HOME || sheet != null || privacySheet || musicSheet || weatherPicker ||
             settingsPage != null || vizSettingsOpen || watchSheet != null
         ) return
@@ -1213,6 +1339,30 @@ class LauncherState(private val context: Context, private val scope: CoroutineSc
             openInNuvioApp(item, pkg)
         } else {
             openInNuvioLegacy(item)
+        }
+    }
+
+    fun openDetails(item: WatchItem) {
+        val selected = effectivePlayer()
+        val pkg = installedPackage(selected) ?: return showToast("Install ${selected.title} to view details")
+        val type = if (item.isMovie) "movie" else "series"
+        val nativeId = item.nativeIntentUri?.let { raw ->
+            runCatching { Intent.parseUri(raw, Intent.URI_INTENT_SCHEME).getStringExtra("contentId") }.getOrNull()
+        }
+        val id = item.imdb ?: nativeId?.takeIf { it.isNotBlank() } ?: item.tmdb?.let { "tmdb:$it" }
+            ?: return showToast("No title ID available for ${item.title}")
+        val intent = if (selected == Player.NUVIO_LEGACY) {
+            val uri = Uri.Builder().scheme("nuvio-legacy").authority("meta").appendPath(type).appendPath(id).build()
+            Intent(Intent.ACTION_VIEW, uri).setPackage(pkg)
+        } else {
+            // Nuvio accepts warm launches in stream mode. Omitting videoId and name routes to Details.
+            Intent(Intent.ACTION_MAIN).setClassName(pkg, NUVIO_ACTIVITY)
+                .putExtra("contentId", id)
+                .putExtra("contentType", type)
+                .putExtra("launchMode", "stream")
+        }
+        if (!start(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) {
+            showToast("Couldn't open the details page in ${selected.title}")
         }
     }
 
